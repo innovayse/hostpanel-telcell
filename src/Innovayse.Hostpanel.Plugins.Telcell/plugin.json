@@ -1,0 +1,137 @@
+{
+  "manifestVersion": 2,
+  "id": "telcell",
+  "name": "Telcell Wallet",
+  "version": "0.1.0",
+  "author": "Innovayse",
+  "description": "Accept payments from Telcell Wallet through the Telcell invoice form.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#4a5568",
+  "tags": [
+    "payments",
+    "wallet",
+    "armenia",
+    "telcell"
+  ],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Telcell.Application.TelcellPaymentGateway",
+  "sdkVersion": "1.0",
+  "capabilities": [
+    "endpoints"
+  ],
+  "api": {
+    "callbacks": [
+      {
+        "method": "post",
+        "path": "/result"
+      }
+    ]
+  },
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "changelog": "First version, built against Hostpanel.Sdk 3.4.0. Sends the payer to the Telcell Wallet invoice form and verifies the payment callback by its checksum. Refunds are not supported. Not yet verified against Telcell's official merchant specification.",
+  "settings": [
+    {
+      "key": "SHOP_ID",
+      "label": "settings.shopId.label",
+      "type": "text",
+      "required": true,
+      "description": "settings.shopId.description"
+    },
+    {
+      "key": "SHOP_KEY",
+      "label": "settings.shopKey.label",
+      "type": "secret",
+      "required": true,
+      "description": "settings.shopKey.description"
+    },
+    {
+      "key": "VALID_DAYS",
+      "label": "settings.validDays.label",
+      "type": "number",
+      "required": false,
+      "default": "1",
+      "min": 1,
+      "max": 30,
+      "description": "settings.validDays.description"
+    },
+    {
+      "key": "LANGUAGE",
+      "label": "settings.language.label",
+      "type": "select",
+      "required": false,
+      "default": "am",
+      "description": "settings.language.description",
+      "options": [
+        {
+          "value": "am",
+          "label": "settings.language.am"
+        },
+        {
+          "value": "en",
+          "label": "settings.language.en"
+        },
+        {
+          "value": "ru",
+          "label": "settings.language.ru"
+        }
+      ]
+    },
+    {
+      "key": "TEST_MODE",
+      "label": "settings.testMode.label",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "settings.testMode.description"
+    }
+  ],
+  "locales": {
+    "en": {
+      "settings.shopId.label": "Shop ID",
+      "settings.shopId.description": "The shop identifier Telcell issued to you. It is sent with every invoice and covered by every callback checksum.",
+      "settings.shopKey.label": "Shop key",
+      "settings.shopKey.description": "The secret shop key from Telcell. It is never sent to Telcell; it signs each invoice and verifies the checksum of Telcell's callback.",
+      "settings.validDays.label": "Invoice validity (days)",
+      "settings.validDays.description": "How many days the payer has to pay an invoice, from 1 to 30.",
+      "settings.language.label": "Payment page language",
+      "settings.language.description": "Used when the payer's language is not known. Telcell supports Armenian, English and Russian.",
+      "settings.language.am": "Armenian",
+      "settings.language.en": "English",
+      "settings.language.ru": "Russian",
+      "settings.testMode.label": "Test mode",
+      "settings.testMode.description": "Send payers to the Telcell test environment instead of the live one. Turn it off before taking real payments."
+    },
+    "ru": {
+      "settings.shopId.label": "ID магазина",
+      "settings.shopId.description": "Идентификатор магазина, выданный Telcell. Передаётся с каждым счётом и входит в контрольную сумму каждого обратного вызова.",
+      "settings.shopKey.label": "Ключ магазина",
+      "settings.shopKey.description": "Секретный ключ магазина от Telcell. Он никогда не отправляется в Telcell, а только подписывает счёт и проверяет контрольную сумму обратного вызова.",
+      "settings.validDays.label": "Срок действия счёта (дни)",
+      "settings.validDays.description": "Сколько дней у плательщика есть на оплату счёта, от 1 до 30.",
+      "settings.language.label": "Язык страницы оплаты",
+      "settings.language.description": "Используется, когда язык плательщика неизвестен. Telcell поддерживает армянский, английский и русский.",
+      "settings.language.am": "Армянский",
+      "settings.language.en": "Английский",
+      "settings.language.ru": "Русский",
+      "settings.testMode.label": "Тестовый режим",
+      "settings.testMode.description": "Отправлять плательщиков в тестовую среду Telcell вместо рабочей. Выключите перед приёмом реальных платежей."
+    },
+    "hy": {
+      "settings.shopId.label": "Խանութի ID",
+      "settings.shopId.description": "Telcell-ի տրամադրած խանութի նույնացուցիչը։ Այն ուղարկվում է յուրաքանչյուր հաշվի հետ և մտնում է յուրաքանչյուր հետադարձ կանչի վերահսկիչ գումարի մեջ։",
+      "settings.shopKey.label": "Խանութի բանալի",
+      "settings.shopKey.description": "Telcell-ի տրամադրած խանութի գաղտնի բանալին։ Այն երբեք չի ուղարկվում Telcell-ին, միայն ստորագրում է հաշիվը և ստուգում է հետադարձ կանչի վերահսկիչ գումարը։",
+      "settings.validDays.label": "Հաշվի վավերականություն (օր)",
+      "settings.validDays.description": "Քանի օր ունի վճարողը հաշիվը վճարելու համար, 1-ից 30։",
+      "settings.language.label": "Վճարման էջի լեզու",
+      "settings.language.description": "Օգտագործվում է, երբ վճարողի լեզուն հայտնի չէ։ Telcell-ը աջակցում է հայերեն, անգլերեն և ռուսերեն։",
+      "settings.language.am": "Հայերեն",
+      "settings.language.en": "Անգլերեն",
+      "settings.language.ru": "Ռուսերեն",
+      "settings.testMode.label": "Թեստային ռեժիմ",
+      "settings.testMode.description": "Վճարողներին ուղարկել Telcell-ի թեստային միջավայր՝ աշխատանքայինի փոխարեն։ Անջատեք իրական վճարումներ ընդունելուց առաջ։"
+    }
+  }
+}
