@@ -4,14 +4,13 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
-### Added
-
-- Marketplace listing: three screenshots (a branded hero with the official logo, the settings screen and the invoice payment screen) in `screenshots/`, shipped in the package next to the cover. The editable sources are in `design/`. Only generic example data is shown.
-
 ## [0.1.0] - unreleased
 
 ### Added
 
+- Marketplace listing: three screenshots (a branded hero with the official logo, the settings screen and the invoice payment screen) in `screenshots/`, shipped in the package next to the cover. The editable sources are in `design/`. Only generic example data is shown.
+- The manifest is complete for the marketplace: `minHostVersion` 0.4.0 (the host range), `permissions` (an empty list: the plugin needs no process, raw socket, reflection emit, native or file system access), `license` (Proprietary), `documentationUrl` and `supportUrl`. `ReleaseMetadataTests` pins these members.
+- `CHANGELOG.md` is shipped inside the signed package, so the marketplace reads the release notes of each version from its `## [x.y.z]` section. The release workflow stops when the tagged version has no such section of at least 10 characters, and `ReleaseMetadataTests` checks the same in the tests.
 - Telcell Wallet payment gateway plugin for Hostpanel, plugin id `telcell`, built against `Hostpanel.Sdk` `[3.4.0]` with a version 2 manifest that carries a `changelog`.
 - Typed settings: shop id (`SHOP_ID`), shop key (`SHOP_KEY`, stored as a secret), invoice validity (`VALID_DAYS`, 1 to 30, default 1), payment page language (`LANGUAGE`, `am`, `en` or `ru`) and test mode (`TEST_MODE`). Texts in English, Russian and Armenian.
 - Invoice form (`issuer`, `action=PostInvoice`, `currency`, `price`, `product`, `issuer_id`, `valid_days`, `lang`, `security_code`) to the production or test Telcell invoice address, returned as a query URL because the SDK redirect is a plain address.

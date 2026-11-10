@@ -55,13 +55,14 @@ jobs:
           mkdir -p dist/telcell
           cp "$out/Innovayse.Hostpanel.Plugins.Telcell.dll" dist/telcell/
           cp "$PROJECT_DIR/plugin.json" dist/telcell/
+          cp CHANGELOG.md dist/telcell/
           mkdir -p dist/telcell/assets
           cp "$PROJECT_DIR/assets/icon.png" dist/telcell/assets/
           mkdir -p dist/telcell/screenshots
           cp screenshots/*.webp dist/telcell/screenshots/
           count=$(find dist/telcell -type f | wc -l)
-          if [ "$count" -ne "$((3 + $(ls screenshots/*.webp | wc -l)))" ]; then
-            echo "Expected the assembly, the manifest, the icon and the screenshots only, found $count files."
+          if [ "$count" -ne "$((4 + $(ls screenshots/*.webp | wc -l)))" ]; then
+            echo "Expected the assembly, the manifest, the changelog, the icon and the screenshots only, found $count files."
             exit 1
           fi
           if [ -e "$out/Hostpanel.Sdk.dll" ]; then
