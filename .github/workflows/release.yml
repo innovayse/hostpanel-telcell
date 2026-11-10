@@ -197,19 +197,19 @@ jobs:
           dotnet restore "$PROJECT_DIR/Innovayse.Hostpanel.Plugins.Telcell.csproj"
           dotnet build "$PROJECT_DIR/Innovayse.Hostpanel.Plugins.Telcell.csproj" -c Release --no-restore -p:ContinuousIntegrationBuild=true
 
-      - name: Stage the package folder (the assembly, the manifest, the icon and the cover image, nothing else)
+      - name: Stage the package folder (the assembly, the manifest, the icon and the screenshots, nothing else)
         run: |
           set -eu
           mkdir -p "dist/$PLUGIN_ID"
           cp "$PROJECT_DIR/bin/Release/net8.0/Innovayse.Hostpanel.Plugins.Telcell.dll" "dist/$PLUGIN_ID/"
           cp "$PROJECT_DIR/plugin.json" "dist/$PLUGIN_ID/"
           mkdir -p "dist/$PLUGIN_ID/assets"
-          cp "$PROJECT_DIR/assets/icon.svg" "dist/$PLUGIN_ID/assets/"
+          cp "$PROJECT_DIR/assets/icon.png" "dist/$PLUGIN_ID/assets/"
           mkdir -p "dist/$PLUGIN_ID/screenshots"
           cp screenshots/*.webp "dist/$PLUGIN_ID/screenshots/"
           count=$(find "dist/$PLUGIN_ID" -type f | wc -l)
-          if [ "$count" -ne 4 ]; then
-            echo "Expected exactly 4 files in the package folder, found $count."
+          if [ "$count" -ne "$((3 + $(ls screenshots/*.webp | wc -l)))" ]; then
+            echo "Expected the assembly, the manifest, the icon and the screenshots only, found $count files."
             exit 1
           fi
 

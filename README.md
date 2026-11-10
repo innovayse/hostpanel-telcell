@@ -118,7 +118,7 @@ src/Innovayse.Hostpanel.Plugins.Telcell/
   Application/       TelcellPaymentGateway (the entry point), TelcellCallbackProcessor, Interfaces/ (ITelcellOrderBook, ITelcellPaidLedger)
   Infrastructure/    Storage/ (TelcellOrderBook in memory, TelcellPaidLedger over the plugin data store), Configuration/TelcellConfigKeys
   plugin.json        the manifest shipped in the package
-  assets/icon.svg    the plugin icon named by "icon" in plugin.json (a neutral placeholder, the letter T in a rounded square; not the Telcell logo)
+  assets/icon.png    the plugin icon named by "icon" in plugin.json (the official Telcell app icon from telcell.am, a 192 by 192 PNG)
 screenshots/telcell-cover.webp   a neutral placeholder cover (WebP, at most 2 MiB), shipped in the package
 design/telcell-cover.svg         the editable source of the cover image (not packaged)
 tests/Innovayse.Hostpanel.Plugins.Telcell.Tests/   mirrors src/, plus Architecture/ and Support/
@@ -138,7 +138,7 @@ protected `release` environment of this repository; it is never in the repositor
 2. Merge to `main` once `ci.yml` (build with warnings as errors, tests, package check) is green.
 3. Create the tag `vX.Y.Z` on the merged commit and push the tag. `release.yml` checks that the tagged commit is an
    ancestor of `origin/main`, that the tag, the project version and the manifest version agree, builds and tests, then waits for a reviewer to approve the `release` environment.
-4. After approval it stages exactly `Innovayse.Hostpanel.Plugins.Telcell.dll`, `plugin.json`, `assets/icon.svg` and the `screenshots/` cover image (no SDK or host assembly), signs the folder with the Hostpanel
+4. After approval it stages exactly `Innovayse.Hostpanel.Plugins.Telcell.dll`, `plugin.json`, `assets/icon.png` and the `screenshots/` cover image (no SDK or host assembly), signs the folder with the Hostpanel
    `PluginSigner`, zips it as `hostpanel-telcell-X.Y.Z.zip` and publishes a GitHub release with the zip and its SHA-256.
 5. The `publish` job, in the same `release` environment, downloads that zip from the GitHub release, checks it against the
    `.sha256` file and uploads it to the plugin marketplace (`POST /v1/plugins/telcell/versions`).
