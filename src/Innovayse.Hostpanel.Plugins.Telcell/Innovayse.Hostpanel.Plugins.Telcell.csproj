@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets/icon.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

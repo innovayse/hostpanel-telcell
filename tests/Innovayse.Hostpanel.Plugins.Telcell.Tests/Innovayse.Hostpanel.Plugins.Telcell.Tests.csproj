@@ -22,7 +22,7 @@
     <ProjectReference Include="..\..\src\Innovayse.Hostpanel.Plugins.Telcell\Innovayse.Hostpanel.Plugins.Telcell.csproj" />
     <!-- The manifest the host would read, copied beside the test assembly so the manifest tests read the shipped file. -->
     <Content Include="..\..\src\Innovayse.Hostpanel.Plugins.Telcell\plugin.json" Link="plugin.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Innovayse.Hostpanel.Plugins.Telcell/assets/icon.svg" Link="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Innovayse.Hostpanel.Plugins.Telcell/assets/icon.png" Link="assets/icon.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

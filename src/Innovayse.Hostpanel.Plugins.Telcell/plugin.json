@@ -7,14 +7,14 @@
   "description": "Accept payments from Telcell Wallet through the Telcell invoice form.",
   "type": "Payment",
   "category": "Payment Gateways",
-  "color": "#4a5568",
+  "color": "#ff5c39",
   "tags": [
     "payments",
     "wallet",
     "armenia",
     "telcell"
   ],
-  "icon": "assets/icon.svg",
+  "icon": "assets/icon.png",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Telcell.Application.TelcellPaymentGateway",
   "sdkVersion": "1.0",
   "capabilities": [
