@@ -4,6 +4,13 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-12
+
+### Changed
+
+- The marketplace cover now shows the official Telcell wordmark from telcell.am, unaltered, in place of the neutral placeholder. The plugin icon was already the official Telcell app icon and is unchanged.
+- `PluginListingTests` pins the cover and every screenshot at 1600 by 1000 pixels.
+
 ## [0.1.0] - 2026-11-11
 
 ### Added
