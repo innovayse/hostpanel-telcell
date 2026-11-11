@@ -119,7 +119,7 @@ src/Innovayse.Hostpanel.Plugins.Telcell/
   Infrastructure/    Storage/ (TelcellOrderBook in memory, TelcellPaidLedger over the plugin data store), Configuration/TelcellConfigKeys
   plugin.json        the manifest shipped in the package
   assets/icon.png    the plugin icon named by "icon" in plugin.json (the official Telcell app icon from telcell.am, a 192 by 192 PNG)
-screenshots/telcell-cover.webp   a neutral placeholder cover (WebP, at most 2 MiB), shipped in the package
+screenshots/telcell-cover.webp   the marketplace cover with the official Telcell wordmark (WebP, 1600 by 1000, at most 2 MiB), shipped in the package
 design/telcell-cover.svg         the editable source of the cover image (not packaged)
 tests/Innovayse.Hostpanel.Plugins.Telcell.Tests/   mirrors src/, plus Architecture/ and Support/
 rules/                                           the house rules for this repository (start with rules/README.md)
@@ -127,6 +127,10 @@ rules/                                           the house rules for this reposi
 ```
 
 See `CONTRIBUTING.md` and `rules/`.
+
+## Brand assets
+
+The plugin icon, the cover and the screenshots show the official Telcell marks, unaltered, taken from telcell.am: the wordmark at `https://telcell.am/assets/img/logo.svg` and the app icon at `https://telcell.am/assets/img/fav/android-icon-192x192.png`. Telcell owns the marks. They identify the payment method only and imply no endorsement.
 
 ## Signing and release
 

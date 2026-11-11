@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "telcell",
   "name": "Telcell Wallet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Innovayse",
   "description": "Accept payments from Telcell Wallet through the Telcell invoice form.",
   "type": "Payment",
