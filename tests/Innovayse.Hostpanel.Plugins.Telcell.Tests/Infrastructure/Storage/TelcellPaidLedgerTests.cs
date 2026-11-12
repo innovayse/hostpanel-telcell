@@ -91,6 +91,36 @@ public class TelcellPaidLedgerTests
         Assert.False(await ledger.TryRecordPaidAsync("A", 100, CancellationToken.None));
     }
 
+    /// <summary>A store with the conditional write records the order with it, and the answers stay the same.</summary>
+    /// <returns>A task that completes when the answers have been checked.</returns>
+    [Fact]
+    public async Task TryRecordPaidAsync_UsesTheConditionalWriteWhenTheStoreHasIt()
+    {
+        var store = new FakeAdvancedPluginStore();
+        var ledger = new TelcellPaidLedger(store);
+
+        Assert.True(await ledger.TryRecordPaidAsync("A", 100, CancellationToken.None));
+        Assert.True(await ledger.TryRecordPaidAsync("A", 100, CancellationToken.None));
+        Assert.False(await ledger.TryRecordPaidAsync("A", 99, CancellationToken.None));
+
+        Assert.Equal(3, store.ConditionalWrites);
+        Assert.Equal(100, (await ledger.FindAsync("A", CancellationToken.None))!.AmountMinor);
+    }
+
+    /// <summary>Two different amounts for one order at the same time: exactly one of them is recorded.</summary>
+    /// <returns>A task that completes when the answers have been checked.</returns>
+    [Fact]
+    public async Task TryRecordPaidAsync_RecordsExactlyOneOfTwoConcurrentAmounts()
+    {
+        var store = new FakeAdvancedPluginStore();
+
+        var results = await Task.WhenAll(
+            new TelcellPaidLedger(store).TryRecordPaidAsync("A", 100, CancellationToken.None),
+            new TelcellPaidLedger(store).TryRecordPaidAsync("A", 99, CancellationToken.None));
+
+        Assert.Single(results, recorded => recorded);
+    }
+
     /// <summary>The ledger needs a store.</summary>
     [Fact]
     public void Constructor_RefusesANullStore()
