@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Telcell</RootNamespace>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Telcell</AssemblyName>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

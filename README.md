@@ -10,7 +10,7 @@
 
 A payment gateway plugin that lets a [Hostpanel](https://github.com/innovayse/hostpanel) client pay an invoice from a
 Telcell Wallet, published by Innovayse. It is an external plugin: a class library built against the published
-[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.4.0]`), shipped as a signed ZIP.
+[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.7.0]`), shipped as a signed ZIP.
 The manifest's `sdkVersion` of `1.0` is the plugin contract level the host checks, not the version of the SDK package.
 
 Proprietary, all rights reserved by Innovayse. See `LICENSE`.
