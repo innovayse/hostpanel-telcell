@@ -11,19 +11,20 @@ namespace Innovayse.Hostpanel.Plugins.Telcell.Application;
 /// </summary>
 /// <remarks>
 /// What decides "paid" is the durable ledger (<see cref="ITelcellPaidLedger"/>), which every instance and every restart
-/// shares. The in-memory book only knows the payments this instance started, so it supplies the amount asked for when
-/// it has it; an order it does not know (started by another instance, or before a restart) is judged on the ledger and
-/// on Telcell's checksum alone, because refusing it would make a second instance unable to take any payment.
+/// shares. The order book (<see cref="ITelcellOrderBook"/>) holds the amount asked for, also in the host's data store, so
+/// the amount comparison runs on every instance. An order with no record (started before the plugin kept records, or
+/// whose record expired) is judged on the ledger and on Telcell's checksum alone: the checksum is what makes the
+/// callback Telcell's word, and refusing a payment Telcell already took helps nobody.
 /// </remarks>
 internal sealed class TelcellCallbackProcessor
 {
     /// <summary>The currency texts accepted in a callback: the dram sign the invoice was sent with, or its ISO code.</summary>
     private static readonly string[] AcceptedCurrencies = [TelcellFormFields.DramSign, TelcellFormFields.DramIsoCode];
 
-    /// <summary>The payments this instance started: the amount asked for, and the status cache.</summary>
+    /// <summary>The payments the plugin started and Telcell has not confirmed yet: the amount asked for.</summary>
     private readonly ITelcellOrderBook _orders;
 
-    /// <summary>The durable record of reported payments, bound to the current call.</summary>
+    /// <summary>The durable record of reported payments.</summary>
     private readonly ITelcellPaidLedger _ledger;
 
     /// <summary>The merchant shop id every checksum covers.</summary>
@@ -33,7 +34,7 @@ internal sealed class TelcellCallbackProcessor
     private readonly string _shopKey;
 
     /// <summary>Initializes the processor.</summary>
-    /// <param name="orders">The payments this instance started.</param>
+    /// <param name="orders">The payments the plugin started and Telcell has not confirmed yet.</param>
     /// <param name="ledger">The durable record of reported payments.</param>
     /// <param name="shopId">The configured shop id.</param>
     /// <param name="shopKey">The configured shop key.</param>
@@ -99,8 +100,8 @@ internal sealed class TelcellCallbackProcessor
             return TelcellCallbackResult.Reject("callback sum is not a valid amount");
         }
 
-        // A validly signed underpayment of an order this instance started is still refused.
-        var order = _orders.Find(orderNumber);
+        // A validly signed underpayment of an order the plugin started is still refused.
+        var order = await _orders.FindAsync(orderNumber, ct);
         if (order is not null && order.AmountMinor != amountMinor)
         {
             return TelcellCallbackResult.Reject("callback sum differs from the order");
@@ -111,7 +112,7 @@ internal sealed class TelcellCallbackProcessor
             return TelcellCallbackResult.Reject("callback does not match the payment already recorded");
         }
 
-        _orders.MarkPaid(orderNumber, amountMinor);
+        await _orders.ForgetAsync(orderNumber, ct);
         return TelcellCallbackResult.Accept(TelcellCallbackVerdict.PaymentConfirmed);
     }
 

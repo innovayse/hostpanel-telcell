@@ -26,7 +26,7 @@ public class TelcellPaymentGatewayTests
     /// <param name="form">The form.</param>
     /// <param name="name">The field name.</param>
     /// <returns>The value.</returns>
-    private static string Field(TelcellRedirectForm form, string name)
+    private static string Field(PaymentFormPost form, string name)
     {
         return form.Fields.Single(field => field.Key == name).Value;
     }
@@ -34,7 +34,7 @@ public class TelcellPaymentGatewayTests
     /// <summary>Decodes the description the form sends.</summary>
     /// <param name="form">The form.</param>
     /// <returns>The decoded <c>product</c> text.</returns>
-    private static string Product(TelcellRedirectForm form)
+    private static string Product(PaymentFormPost form)
     {
         Assert.True(TelcellBase64.TryDecode(Field(form, TelcellFormFields.Product), out var text));
         return text;
@@ -44,7 +44,7 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public void CurrencyCode_IsArmenianDram()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
         Assert.Equal("051", gateway.CurrencyCode);
     }
@@ -54,13 +54,13 @@ public class TelcellPaymentGatewayTests
     /// the golden vector, and is posted to the production address by default.
     /// </summary>
     [Fact]
-    public void BuildRedirectForm_CarriesTheInvoiceFields()
+    public void BuildFormPost_CarriesTheInvoiceFields()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
-        var form = gateway.BuildRedirectForm(Instruction());
+        var form = gateway.BuildFormPost(Instruction());
 
-        Assert.Equal("https://telcellmoney.am/invoices", form.ActionUrl);
+        Assert.Equal("https://telcellmoney.am/invoices", form.Action);
         Assert.Equal(
             new[] { "issuer", "action", "currency", "price", "product", "issuer_id", "valid_days", "lang", "security_code" },
             form.Fields.Select(field => field.Key));
@@ -84,22 +84,22 @@ public class TelcellPaymentGatewayTests
     [InlineData("false", "https://telcellmoney.am/invoices")]
     [InlineData("yes", "https://telcellmoney.am/invoices")]
     [InlineData(null, "https://telcellmoney.am/invoices")]
-    public void BuildRedirectForm_FollowsTestMode(string? value, string expected)
+    public void BuildFormPost_FollowsTestMode(string? value, string expected)
     {
         var gateway = TelcellTestData.Gateway(
-            TelcellTestData.Book(), new Dictionary<string, string?> { [TelcellConfigKeys.TestMode] = value });
+            overrides: new Dictionary<string, string?> { [TelcellConfigKeys.TestMode] = value });
 
-        Assert.Equal(expected, gateway.BuildRedirectForm(Instruction()).ActionUrl);
+        Assert.Equal(expected, gateway.BuildFormPost(Instruction()).Action);
     }
 
     /// <summary>A configured validity is sent and signed.</summary>
     [Fact]
-    public void BuildRedirectForm_SendsTheConfiguredValidity()
+    public void BuildFormPost_SendsTheConfiguredValidity()
     {
         var gateway = TelcellTestData.Gateway(
-            TelcellTestData.Book(), new Dictionary<string, string?> { [TelcellConfigKeys.ValidDays] = "7" });
+            overrides: new Dictionary<string, string?> { [TelcellConfigKeys.ValidDays] = "7" });
 
-        var form = gateway.BuildRedirectForm(Instruction());
+        var form = gateway.BuildFormPost(Instruction());
 
         Assert.Equal("7", Field(form, "valid_days"));
         Assert.NotEqual("3857f5adaba66f9fa42b7daa2bef25ef", Field(form, "security_code"));
@@ -113,23 +113,24 @@ public class TelcellPaymentGatewayTests
     [InlineData("-1")]
     [InlineData("1.5")]
     [InlineData("abc")]
-    public void BuildRedirectForm_RefusesAnInvalidValidity(string value)
+    public void BuildFormPost_RefusesAnInvalidValidity(string value)
     {
         var gateway = TelcellTestData.Gateway(
-            TelcellTestData.Book(), new Dictionary<string, string?> { [TelcellConfigKeys.ValidDays] = value });
+            overrides: new Dictionary<string, string?> { [TelcellConfigKeys.ValidDays] = value });
 
-        var error = Assert.Throws<InvalidOperationException>(() => gateway.BuildRedirectForm(Instruction()));
+        var error = Assert.Throws<InvalidOperationException>(() => gateway.BuildFormPost(Instruction()));
 
         Assert.Contains("VALID_DAYS", error.Message);
     }
 
-    /// <summary>The shop key never appears in the redirect.</summary>
+    /// <summary>The shop key never appears in the form.</summary>
     [Fact]
-    public void BuildRedirectForm_NeverContainsTheShopKey()
+    public void BuildFormPost_NeverContainsTheShopKey()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
-        Assert.DoesNotContain(TelcellTestData.ShopKey, gateway.BuildRedirectForm(Instruction()).ToQueryUrl());
+        Assert.DoesNotContain(
+            gateway.BuildFormPost(Instruction()).Fields, field => field.Value.Contains(TelcellTestData.ShopKey, StringComparison.Ordinal));
     }
 
     /// <summary>The payer's language wins, then the configured one, then Armenian.</summary>
@@ -144,33 +145,33 @@ public class TelcellPaymentGatewayTests
     [InlineData("de", "ru", "ru")]
     [InlineData(null, null, "am")]
     [InlineData(null, "xx", "am")]
-    public void BuildRedirectForm_ChoosesTheLanguage(string? instructionLanguage, string? configured, string expected)
+    public void BuildFormPost_ChoosesTheLanguage(string? instructionLanguage, string? configured, string expected)
     {
         var gateway = TelcellTestData.Gateway(
-            TelcellTestData.Book(), new Dictionary<string, string?> { [TelcellConfigKeys.Language] = configured });
+            overrides: new Dictionary<string, string?> { [TelcellConfigKeys.Language] = configured });
 
-        Assert.Equal(expected, Field(gateway.BuildRedirectForm(Instruction(instructionLanguage)), "lang"));
+        Assert.Equal(expected, Field(gateway.BuildFormPost(Instruction(instructionLanguage)), "lang"));
     }
 
     /// <summary>A blank description falls back to the order number, control characters are stripped and the length is bounded.</summary>
     [Fact]
-    public void BuildRedirectForm_CleansTheDescription()
+    public void BuildFormPost_CleansTheDescription()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
-        Assert.Equal(TelcellTestData.OrderNumber, Product(gateway.BuildRedirectForm(Instruction(description: "  "))));
-        Assert.Equal("a b", Product(gateway.BuildRedirectForm(Instruction(description: "a\nb"))));
-        Assert.Equal(255, Product(gateway.BuildRedirectForm(Instruction(description: new string('x', 500)))).Length);
+        Assert.Equal(TelcellTestData.OrderNumber, Product(gateway.BuildFormPost(Instruction(description: "  "))));
+        Assert.Equal("a b", Product(gateway.BuildFormPost(Instruction(description: "a\nb"))));
+        Assert.Equal(255, Product(gateway.BuildFormPost(Instruction(description: new string('x', 500)))).Length);
     }
 
     /// <summary>A description cut at the limit never splits a surrogate pair.</summary>
     [Fact]
-    public void BuildRedirectForm_DoesNotSplitASurrogatePairWhenCutting()
+    public void BuildFormPost_DoesNotSplitASurrogatePairWhenCutting()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
         var description = new string('x', 254) + "\U0001F600" + "tail";
 
-        Assert.Equal(new string('x', 254), Product(gateway.BuildRedirectForm(Instruction(description: description))));
+        Assert.Equal(new string('x', 254), Product(gateway.BuildFormPost(Instruction(description: description))));
     }
 
     /// <summary>A missing shop id or shop key is a configuration error that names the setting.</summary>
@@ -178,39 +179,80 @@ public class TelcellPaymentGatewayTests
     [Theory]
     [InlineData(TelcellConfigKeys.ShopId)]
     [InlineData(TelcellConfigKeys.ShopKey)]
-    public void BuildRedirectForm_ThrowsWhenARequiredSettingIsMissing(string key)
+    public void BuildFormPost_ThrowsWhenARequiredSettingIsMissing(string key)
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book(), new Dictionary<string, string?> { [key] = null });
+        var gateway = TelcellTestData.Gateway(overrides: new Dictionary<string, string?> { [key] = null });
 
-        var error = Assert.Throws<InvalidOperationException>(() => gateway.BuildRedirectForm(Instruction()));
+        var error = Assert.Throws<InvalidOperationException>(() => gateway.BuildFormPost(Instruction()));
 
         Assert.Contains(key, error.Message);
     }
 
     /// <summary>An empty or oversized order number and a non-positive amount are refused before anything is sent.</summary>
     [Fact]
-    public void BuildRedirectForm_RefusesInvalidInstructions()
+    public void BuildFormPost_RefusesInvalidInstructions()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
-        Assert.Throws<ArgumentException>(() => gateway.BuildRedirectForm(Instruction() with { OrderNumber = " " }));
-        Assert.Throws<ArgumentException>(() => gateway.BuildRedirectForm(Instruction() with { OrderNumber = new string('9', 65) }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => gateway.BuildRedirectForm(Instruction() with { AmountMinor = 0 }));
+        Assert.Throws<ArgumentException>(() => gateway.BuildFormPost(Instruction() with { OrderNumber = " " }));
+        Assert.Throws<ArgumentException>(() => gateway.BuildFormPost(Instruction() with { OrderNumber = new string('9', 65) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => gateway.BuildFormPost(Instruction() with { AmountMinor = 0 }));
     }
 
-    /// <summary>Creating a payment returns the order number as gateway id and a redirect to Telcell, and registers the order.</summary>
+    /// <summary>
+    /// Creating a payment returns a form post session whose address is the form's action, keeps the order number as the
+    /// gateway id, and records the amount asked for in the store.
+    /// </summary>
     /// <returns>A task that completes when the session has been checked.</returns>
     [Fact]
-    public async Task CreatePaymentAsync_ReturnsTheSessionAndRegistersTheOrder()
+    public async Task CreatePaymentAsync_ReturnsAFormPostSessionAndRecordsTheOrder()
     {
-        var book = TelcellTestData.Book();
-        var gateway = TelcellTestData.Gateway(book);
+        var store = new FakePluginStore();
+        var gateway = TelcellTestData.Gateway(store);
 
         var session = await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
 
         Assert.Equal(TelcellTestData.OrderNumber, session.GatewayOrderId);
-        Assert.StartsWith("https://telcellmoney.am/invoices?issuer=10001&action=PostInvoice&currency=%D6%8F&price=1500.00", session.RedirectUrl);
-        Assert.Equal(TelcellOrderState.Registered, TelcellTestData.StateOf(book, TelcellTestData.OrderNumber));
+        Assert.Equal(PaymentSessionKind.FormPost, session.Kind);
+        Assert.Equal("https://telcellmoney.am/invoices", session.RedirectUrl);
+        Assert.Equal(session.RedirectUrl, session.FormPost!.Action);
+        Assert.Equal("1500.00", Field(session.FormPost, "price"));
+        Assert.Single(store.Values);
+    }
+
+    /// <summary>The form post stays within the limits the host holds a session to.</summary>
+    /// <returns>A task that completes when the session has been checked.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_KeepsTheFormWithinTheHostLimits()
+    {
+        var gateway = TelcellTestData.Gateway();
+
+        var session = await gateway.CreatePaymentAsync(Instruction(description: new string('x', 500)), CancellationToken.None);
+
+        var form = session.FormPost!;
+        Assert.True(form.Fields.Count <= PaymentFormPostLimits.MaxFields);
+        Assert.True(form.Action.Length <= PaymentFormPostLimits.MaxActionLength);
+        Assert.All(form.Fields, field =>
+        {
+            Assert.InRange(field.Key.Length, 1, PaymentFormPostLimits.MaxNameLength);
+            Assert.True(field.Value.Length <= PaymentFormPostLimits.MaxValueLength);
+        });
+    }
+
+    /// <summary>An order that is already paid cannot be started again, and nothing is written for the attempt.</summary>
+    /// <returns>A task that completes when the refusal has been checked.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_RefusesAnOrderThatIsAlreadyPaid()
+    {
+        var store = new FakePluginStore();
+        var gateway = TelcellTestData.Gateway(store);
+        await gateway.HandleCallbackAsync(TelcellTestData.CallbackForm(), CancellationToken.None);
+        var before = store.Values.Count;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => gateway.CreatePaymentAsync(Instruction(), CancellationToken.None));
+
+        Assert.Equal(before, store.Values.Count);
     }
 
     /// <summary>An order that is not known, or known but unpaid, reads Pending, never Declined.</summary>
@@ -218,7 +260,7 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task GetStatusAsync_IsPendingUntilPaid()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
         var unknown = await gateway.GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None);
         await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
@@ -235,9 +277,9 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task GetStatusAsync_IsPaidAfterAVerifiedCallback()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
         await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
-        await gateway.HandleCallbackAsync(TelcellTestData.CallbackForm(), new FakePluginStore(), CancellationToken.None);
+        await gateway.HandleCallbackAsync(TelcellTestData.CallbackForm(), CancellationToken.None);
 
         var status = await gateway.GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None);
 
@@ -252,11 +294,11 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleCallback_KeepsThePaymentPendingOnAForgedChecksum()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
         await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
 
         var result = await gateway.HandleCallbackAsync(
-            TelcellTestData.CallbackForm(shopKey: "wrong"), new FakePluginStore(), CancellationToken.None);
+            TelcellTestData.CallbackForm(shopKey: "wrong"), CancellationToken.None);
         var status = await gateway.GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None);
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, result.Verdict);
@@ -268,14 +310,75 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleCallback_RefusesEverythingWhenTheShopKeyIsMissing()
     {
-        var book = TelcellTestData.Book();
-        var gateway = TelcellTestData.Gateway(book, new Dictionary<string, string?> { [TelcellConfigKeys.ShopKey] = null });
-        book.Register(TelcellTestData.OrderNumber, TelcellTestData.AmountMinor);
+        var store = new FakePluginStore();
+        await TelcellTestData.Gateway(store).CreatePaymentAsync(Instruction(), CancellationToken.None);
+        var gateway = TelcellTestData.Gateway(
+            store, new Dictionary<string, string?> { [TelcellConfigKeys.ShopKey] = null });
 
-        var result = await gateway.HandleCallbackAsync(TelcellTestData.CallbackForm(), new FakePluginStore(), CancellationToken.None);
+        var result = await gateway.HandleCallbackAsync(TelcellTestData.CallbackForm(), CancellationToken.None);
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, result.Verdict);
-        Assert.Equal(TelcellOrderState.Registered, TelcellTestData.StateOf(book, TelcellTestData.OrderNumber));
+        Assert.Equal(GatewayPaymentState.Pending, (await gateway.GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None)).State);
+    }
+
+    /// <summary>
+    /// A payment started and reported through one instance reads Paid through another over the same store, which is
+    /// what a restart or a second host instance is: no memory is shared, only the store.
+    /// </summary>
+    /// <returns>A task that completes when the status has been checked.</returns>
+    [Fact]
+    public async Task GetStatusAsync_IsPaidOnAnotherInstanceOverTheSameStore()
+    {
+        var store = new FakePluginStore();
+        var first = TelcellTestData.Gateway(store);
+        var second = TelcellTestData.Gateway(store);
+        await first.CreatePaymentAsync(Instruction(), CancellationToken.None);
+        await first.HandleCallbackAsync(TelcellTestData.CallbackForm(), CancellationToken.None);
+
+        var status = await second.GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+        Assert.Equal(TelcellTestData.AmountMinor, status.AmountMinor);
+    }
+
+    /// <summary>A payment started on one instance is still pending, with its amount known, on another one.</summary>
+    /// <returns>A task that completes when the status has been checked.</returns>
+    [Fact]
+    public async Task GetStatusAsync_SeesAStartedPaymentOnAnotherInstance()
+    {
+        var store = new FakePluginStore();
+        await TelcellTestData.Gateway(store).CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        var status = await TelcellTestData.Gateway(store).GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Pending, status.State);
+        Assert.Equal(TelcellRawStatus.Registered, status.RawStatus);
+    }
+
+    /// <summary>
+    /// The amount asked for survives a restart: a signed underpayment is refused by an instance that did not start the
+    /// order, because the expected amount is in the store and not in memory.
+    /// </summary>
+    /// <returns>A task that completes when the refusal has been checked.</returns>
+    [Fact]
+    public async Task HandleCallback_ComparesTheAmountOnAnInstanceThatDidNotStartTheOrder()
+    {
+        var store = new FakePluginStore();
+        await TelcellTestData.Gateway(store).CreatePaymentAsync(Instruction(), CancellationToken.None);
+        var other = TelcellTestData.Gateway(store);
+
+        var result = await other.HandleCallbackAsync(TelcellTestData.CallbackForm(sum: "1.00"), CancellationToken.None);
+
+        Assert.Equal(TelcellCallbackVerdict.Rejected, result.Verdict);
+    }
+
+    /// <summary>A gateway built without a store is refused, so the activator cannot hand it a missing one silently.</summary>
+    [Fact]
+    public void Constructor_RefusesANullStore()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => new TelcellPaymentGateway(
+                TelcellTestData.Config(), Microsoft.Extensions.Logging.Abstractions.NullLogger<TelcellPaymentGateway>.Instance, null!));
     }
 
     /// <summary>Refunds are not supported, so a refund says so instead of pretending to succeed.</summary>
@@ -283,7 +386,7 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task RefundAsync_IsNotSupported()
     {
-        IPaymentPlugin gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        IPaymentPlugin gateway = TelcellTestData.Gateway();
 
         await Assert.ThrowsAsync<NotSupportedException>(
             () => gateway.RefundAsync(TelcellTestData.OrderNumber, 100, CancellationToken.None));
@@ -297,9 +400,9 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleAsync_AnswersARawOkAndRecordsThePaymentInTheStore()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
-        await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
         var store = new FakePluginStore();
+        var gateway = TelcellTestData.Gateway(store);
+        await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
 
         var reply = await gateway.HandleAsync(TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(), store), CancellationToken.None);
 
@@ -315,7 +418,7 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleAsync_VerifiesTheDramSignThroughTheFormBody()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
         var reply = await gateway.HandleAsync(
             TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(info: "a b+c"), new FakePluginStore()), CancellationToken.None);
@@ -328,8 +431,8 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleAsync_RefusesAForgedCallbackWithoutStoringIt()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
         var store = new FakePluginStore();
+        var gateway = TelcellTestData.Gateway(store);
 
         var reply = await gateway.HandleAsync(
             TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(shopKey: "wrong"), store), CancellationToken.None);
@@ -345,7 +448,7 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleAsync_RefusesAnEmptyBody()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
         var reply = await gateway.HandleAsync(
             TelcellTestData.CallbackCall(new Dictionary<string, string>(), new FakePluginStore()), CancellationToken.None);
@@ -361,8 +464,8 @@ public class TelcellPaymentGatewayTests
     [InlineData(PluginArea.Admin)]
     public async Task HandleAsync_RefusesACallThatIsNotACallback(PluginArea area)
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
         var store = new FakePluginStore();
+        var gateway = TelcellTestData.Gateway(store);
 
         var reply = await gateway.HandleAsync(
             TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(), store, area), CancellationToken.None);
@@ -377,7 +480,7 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleAsync_RefusesANullCall()
     {
-        var gateway = TelcellTestData.Gateway(TelcellTestData.Book());
+        var gateway = TelcellTestData.Gateway();
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => gateway.HandleAsync(null!, CancellationToken.None));
     }
@@ -386,6 +489,6 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public void Gateway_ImplementsThePluginEndpointsContract()
     {
-        Assert.IsAssignableFrom<IPluginEndpoints>(TelcellTestData.Gateway(TelcellTestData.Book()));
+        Assert.IsAssignableFrom<IPluginEndpoints>(TelcellTestData.Gateway());
     }
 }

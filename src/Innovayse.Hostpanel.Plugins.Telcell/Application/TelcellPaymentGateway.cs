@@ -43,63 +43,59 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
     /// <summary>The longest description sent; a guard, not a documented Telcell limit.</summary>
     private const int MaxDescriptionLength = 255;
 
-    /// <summary>
-    /// The book shared by every instance in the process. The host may build the plugin more than once, and the
-    /// callback must see the payment the start call registered, so the memory cannot belong to one instance.
-    /// </summary>
-    private static readonly TelcellOrderBook SharedBook = new(TimeProvider.System);
-
     /// <summary>Structured logger.</summary>
     private readonly ILogger<TelcellPaymentGateway> _logger;
 
-    /// <summary>The payments started and reported so far.</summary>
+    /// <summary>The payments started and not confirmed yet, in the host's data store.</summary>
     private readonly ITelcellOrderBook _orders;
 
-    /// <summary>Initializes the gateway; called by the plugin resolver via ActivatorUtilities.</summary>
-    /// <param name="configuration">Composed configuration carrying the integration settings.</param>
-    /// <param name="logger">Structured logger.</param>
-    public TelcellPaymentGateway(IConfiguration configuration, ILogger<TelcellPaymentGateway> logger)
-        : this(configuration, logger, SharedBook)
-    {
-    }
+    /// <summary>The payments Telcell reported, in the host's data store.</summary>
+    private readonly ITelcellPaidLedger _ledger;
 
-    /// <summary>
-    /// Test seam: initializes the gateway with an explicit order book. Internal on purpose, so the activator only
-    /// ever sees the public constructor.
-    /// </summary>
+    /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
-    /// <param name="orders">The order book to use instead of the process-wide one.</param>
-    internal TelcellPaymentGateway(IConfiguration configuration, ILogger<TelcellPaymentGateway> logger, ITelcellOrderBook orders)
+    /// <param name="store">The plugin's own data store, which the host provides to a plugin that asks for it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="store"/> is <see langword="null"/>.</exception>
+    public TelcellPaymentGateway(IConfiguration configuration, ILogger<TelcellPaymentGateway> logger, IPluginStore store)
         : base(PluginId, configuration, logger)
     {
+        ArgumentNullException.ThrowIfNull(store);
+
         _logger = logger;
-        _orders = orders;
+        _orders = new TelcellOrderBook(store);
+        _ledger = new TelcellPaidLedger(store);
     }
 
     /// <inheritdoc/>
     public string CurrencyCode => ArmenianDram;
 
     /// <inheritdoc/>
-    public Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
+    public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
-        var form = BuildRedirectForm(instruction);
-        _orders.Register(instruction.OrderNumber, instruction.AmountMinor);
+        var form = BuildFormPost(instruction);
+        if (await _ledger.FindAsync(instruction.OrderNumber, ct) is not null)
+        {
+            throw new InvalidOperationException($"Telcell order '{instruction.OrderNumber}' is already paid.");
+        }
 
-        // Telcell has no order registration call: the order number we send is the only identifier both sides share.
-        return Task.FromResult(new PaymentSession(instruction.OrderNumber, form.ToQueryUrl()));
+        await _orders.RegisterAsync(instruction.OrderNumber, instruction.AmountMinor, ct);
+
+        // Telcell has no order registration call: the order number we send is the only identifier both sides share. The
+        // form is posted to the same address the session names, as the SDK asks of a form post session.
+        return new PaymentSession(instruction.OrderNumber, form.Action, form);
     }
 
     /// <summary>Builds the invoice form for a payment without registering it.</summary>
     /// <param name="instruction">The payment to start.</param>
-    /// <returns>The form: Telcell's address and the invoice fields, signed with the security code.</returns>
+    /// <returns>The form post: Telcell's address and the invoice fields, signed with the security code.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The order number is blank or too long.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The amount is zero or negative.</exception>
     /// <exception cref="InvalidOperationException">A required setting is missing, or a setting holds an invalid value.</exception>
-    public TelcellRedirectForm BuildRedirectForm(PaymentInstruction instruction)
+    internal PaymentFormPost BuildFormPost(PaymentInstruction instruction)
     {
         ArgumentNullException.ThrowIfNull(instruction);
         ArgumentException.ThrowIfNullOrWhiteSpace(instruction.OrderNumber);
@@ -134,7 +130,7 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
             new(TelcellFormFields.SecurityCode, securityCode),
         };
 
-        return new TelcellRedirectForm(TelcellInvoiceUrl.For(ReadTestMode()), fields);
+        return new PaymentFormPost(TelcellInvoiceUrl.For(ReadTestMode()), fields);
     }
 
     /// <summary>
@@ -143,7 +139,7 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
     /// on the form fields and the checksum alone (see <see cref="TelcellCallbackProcessor"/>). The reply is the plain
     /// text Telcell waits for, <c>OK</c> or a refusal, with HTTP 200.
     /// </summary>
-    /// <param name="call">The callback call: the posted form is its body, and its store is the plugin-wide data store.</param>
+    /// <param name="call">The callback call: the posted form is its body.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A raw plain-text reply; a problem (403) only for a call that is not a callback.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="call"/> is <see langword="null"/>.</exception>
@@ -158,21 +154,18 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
         }
 
         var form = TelcellFormBody.Parse(call.Body.Span);
-        var result = await HandleCallbackAsync(form, call.Store, ct);
+        var result = await HandleCallbackAsync(form, ct);
         return PluginReply.Raw(200, Encoding.UTF8.GetBytes(result.ResponseBody), "text/plain; charset=utf-8");
     }
 
     /// <summary>Verifies and decides Telcell's callback over already decoded form fields.</summary>
     /// <param name="form">The decoded form fields Telcell posted, by name.</param>
-    /// <param name="store">The host's data store of the call, where reported payments are recorded.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The verdict and the plain-text body to answer with.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="form"/> or <paramref name="store"/> is <see langword="null"/>.</exception>
-    internal async Task<TelcellCallbackResult> HandleCallbackAsync(
-        IReadOnlyDictionary<string, string> form, IPluginStore store, CancellationToken ct)
+    /// <exception cref="ArgumentNullException"><paramref name="form"/> is <see langword="null"/>.</exception>
+    internal async Task<TelcellCallbackResult> HandleCallbackAsync(IReadOnlyDictionary<string, string> form, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(form);
-        ArgumentNullException.ThrowIfNull(store);
 
         var shopId = GetConfig(TelcellConfigKeys.ShopId);
         var shopKey = GetConfig(TelcellConfigKeys.ShopKey);
@@ -182,7 +175,7 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
             return TelcellCallbackResult.Reject("plugin is not configured");
         }
 
-        var processor = new TelcellCallbackProcessor(_orders, new TelcellPaidLedger(store), shopId, shopKey);
+        var processor = new TelcellCallbackProcessor(_orders, _ledger, shopId, shopKey);
         var result = await processor.ProcessAsync(form, ct);
         if (result.Verdict == TelcellCallbackVerdict.Rejected)
         {
@@ -194,20 +187,24 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
     }
 
     /// <inheritdoc/>
-    public Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
+    public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
 
-        // The plugin makes no status query, so the answer is only what a verified callback recorded. An order we do not
-        // know is Pending, never Declined: after a restart the memory is empty and a paid order must not be reported
-        // as failed.
-        var order = _orders.Find(gatewayOrderId);
-        var status = order is { State: TelcellOrderState.Paid }
-            ? new GatewayPaymentStatus(
-                GatewayPaymentState.Paid, null, TelcellRawStatus.Paid, order.AmountMinor, ArmenianDram)
-            : new GatewayPaymentStatus(
-                GatewayPaymentState.Pending, null, order is null ? TelcellRawStatus.Unknown : TelcellRawStatus.Registered);
-        return Task.FromResult(status);
+        // The plugin makes no status query, so the answer is only what a verified callback recorded in the host's data
+        // store, which every instance and every restart shares. An order with no recorded payment is Pending, never
+        // Declined: a missing callback says nothing about the payer's attempt. The callback carries no Telcell
+        // reference, so a paid status has no transaction id.
+        var paid = await _ledger.FindAsync(gatewayOrderId, ct);
+        if (paid is not null)
+        {
+            return new GatewayPaymentStatus(
+                GatewayPaymentState.Paid, null, TelcellRawStatus.Paid, paid.AmountMinor, ArmenianDram);
+        }
+
+        var order = await _orders.FindAsync(gatewayOrderId, ct);
+        return new GatewayPaymentStatus(
+            GatewayPaymentState.Pending, null, order is null ? TelcellRawStatus.Unknown : TelcellRawStatus.Registered);
     }
 
     /// <summary>

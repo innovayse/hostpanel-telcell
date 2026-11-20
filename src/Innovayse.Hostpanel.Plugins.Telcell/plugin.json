@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "telcell",
   "name": "Telcell Wallet",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "author": "Innovayse",
   "description": "Accept payments from Telcell Wallet through the Telcell invoice form.",
   "type": "Payment",
@@ -18,7 +18,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Telcell.Application.TelcellPaymentGateway",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "0.5.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-telcell#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-telcell/issues",
@@ -35,7 +35,7 @@
   },
   "showInIntegrations": true,
   "integrationsCategory": "Payment Gateways",
-  "changelog": "First version, built against Hostpanel.Sdk 3.4.0. Sends the payer to the Telcell Wallet invoice form and verifies the payment callback by its checksum. Refunds are not supported. Not yet verified against Telcell's official merchant specification.",
+  "changelog": "Posts the invoice form to Telcell (a form post session, needs Hostpanel 0.5.0 or later) and keeps the amount asked for and the paid state in the host data store, so a restart or a second instance agrees. Refunds are not supported. Not yet verified against Telcell's official merchant specification.",
   "settings": [
     {
       "key": "SHOP_ID",

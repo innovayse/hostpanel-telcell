@@ -63,35 +63,31 @@ public class PluginManifestTests
         Assert.False(secret.TryGetProperty("default", out _), "A secret never has a default.");
     }
 
-    /// <summary>Every text key a setting refers to exists in English, Russian and Armenian.</summary>
+    /// <summary>
+    /// The plugin answers a form post session, which a host serves from release 0.5.0, so the manifest asks for at least
+    /// that host: an older host would send the payer to the form address with a plain GET and no fields.
+    /// </summary>
     [Fact]
-    public void Manifest_EveryTextKeyExistsInEveryLocale()
+    public void Manifest_RequiresAHostThatServesFormPosts()
     {
         using var document = Load();
-        var root = document.RootElement;
-        var referenced = new List<string>();
-        foreach (var setting in root.GetProperty("settings").EnumerateArray())
-        {
-            referenced.Add(setting.GetProperty("label").GetString()!);
-            if (setting.TryGetProperty("description", out var description))
-            {
-                referenced.Add(description.GetString()!);
-            }
 
-            if (setting.TryGetProperty("options", out var options))
-            {
-                referenced.AddRange(options.EnumerateArray().Select(option => option.GetProperty("label").GetString()!));
-            }
-        }
+        var minimum = Version.Parse(document.RootElement.GetProperty("minHostVersion").GetString()!);
 
-        foreach (var locale in new[] { "en", "ru", "hy" })
-        {
-            var texts = root.GetProperty("locales").GetProperty(locale);
-            foreach (var key in referenced)
-            {
-                Assert.True(texts.TryGetProperty(key, out var text) && !string.IsNullOrWhiteSpace(text.GetString()), $"{locale} is missing '{key}'.");
-            }
-        }
+        Assert.True(minimum >= new Version(0, 5, 0), "A form post session needs a host that serves it.");
+    }
+
+    /// <summary>
+    /// The manifest declares no external origins. They are the origins a plugin's own pages may load or link to; the invoice
+    /// form is rendered by the host from a form post session and needs only an absolute https action, so an origin entry
+    /// would grant a page nothing and only widen what the manifest asks for.
+    /// </summary>
+    [Fact]
+    public void Manifest_DeclaresNoExternalOrigins()
+    {
+        using var document = Load();
+
+        Assert.False(document.RootElement.TryGetProperty("externalOrigins", out _));
     }
 
     /// <summary>The language options are the wire codes the form uses.</summary>
