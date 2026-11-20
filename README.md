@@ -21,8 +21,9 @@ Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 
 ## What it does
 
-1. **Start.** `CreatePaymentAsync` remembers the order in memory (the amount asked for) and returns the Telcell invoice
-   form as the redirect. The form carries `issuer` (shop id), `action=PostInvoice`, `currency` (the dram sign, U+058F),
+1. **Start.** `CreatePaymentAsync` records the order in the host's plugin data store (the amount asked for, kept for 30
+   days when the store can expire values) and returns a form post session: the host renders the Telcell invoice form
+   and the payer's browser posts it to Telcell. Starting an order that is already paid is refused. The form carries `issuer` (shop id), `action=PostInvoice`, `currency` (the dram sign, U+058F),
    `price` (main units, `1500.00`), `product` (base64 of the description), `issuer_id` (base64 of the host's order
    number), `valid_days`, `lang` (`am`, `en` or `ru`) and `security_code`. Telcell settles in Armenian dram only, so the
    plugin accepts currency `051`. Production posts to `https://telcellmoney.am/invoices`, test mode to
@@ -30,13 +31,19 @@ Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 2. **Callback.** Telcell posts `buyer`, `currency`, `sum`, `description`, `valid_days`, `issuer_id`, `checksum` and an
    optional `info` to the plugin's `/result` callback. The plugin refuses any call that is not a callback, recomputes the
    checksum and compares it in constant time, requires the dram, decodes `issuer_id`, compares `sum` with the amount
-   asked for when this instance started the order, records the payment in the host's plugin data store and answers
+   asked for when the plugin started the order (read from the store, so every instance and every restart
+   compares it), records the payment in the host's plugin data store, drops the record of the amount asked and answers
    plain text `OK`. A repeated callback with the same sum is answered `OK` again; another sum for a recorded order is
    refused.
-3. **Status.** `GetStatusAsync` reports `Paid` (amount and currency `051`) after a verified callback, otherwise
-   `Pending`. It never reports `Declined`, because the callback carries no decline and an order the plugin has forgotten
-   must not be read as failed.
+3. **Status.** `GetStatusAsync` reads the paid record from the same store, so every instance and every restart agrees. It
+   reports `Paid` (amount and currency `051`, no transaction id, because the callback carries none) after a verified
+   callback, otherwise `Pending`. It never reports `Declined`, because the callback carries no decline and an order
+   with no recorded payment must not be read as failed.
 4. **Refund.** Not supported: `RefundAsync` throws `NotSupportedException`. Refund through Telcell.
+
+The plugin needs a host that serves form post sessions (Hostpanel 0.5.0 or later, plugin SDK 3.7.0). It declares no
+`externalOrigins`: the SDK documents them as the origins a plugin's own pages may load or link to, and the host renders
+the form of a form post session itself, needing only an absolute https action.
 
 Each formula lives in one class, so a correction after the spec review touches one place:
 
@@ -63,10 +70,8 @@ plugin's `/result` callback route on the host.
 
 To confirm against Telcell's official merchant specification and test environment, with real test credentials:
 
-- **POST versus GET.** The SDK (3.4.0) has no way to hand the browser a POST form: `PaymentSession.RedirectUrl` is a
-  plain address. As in the other wallet plugins of this family, the plugin returns the form as a query string
-  (`TelcellRedirectForm.ToQueryUrl`). Telcell's form is described as a POST. If Telcell refuses the GET, the host needs a
-  way to hand the browser a POST form (an SDK change), and the plugin will render the form through it.
+- **Form post.** The invoice form is posted by the browser to the address of the session, with the fields listed above.
+  Confirm with Telcell that the form accepts exactly these fields from a browser post.
 - **Formulas and encodings.** The security code and checksum formulas above, the field order, the hex letter case
   (the plugin sends lower case and accepts either case back), the currency as the UTF-8 dram sign, and base64 of UTF-8.
 - **Amount format.** `price` is sent as `1500.00`; whether Telcell wants whole drams, and the exact `sum` format in the
@@ -76,14 +81,18 @@ To confirm against Telcell's official merchant specification and test environmen
   other than `OK` is a refusal here). The callback carries no transaction id, so idempotency is by order and amount.
 - **Return pages.** The form sends no return address; success and failure pages are presumably configured with
   Telcell.
-- **Unknown orders.** A validly signed callback for an order this instance did not start is accepted on the checksum and
-  the ledger, as in the other wallet plugins, so a second host instance or a restart can take the payment. After a restart
-  `GetStatusAsync` reads `Pending` until the SDK gives that call a store.
+- **State.** The plugin asks the host for its data store in its constructor and keeps all state there: one key per
+  payment that was started and is not confirmed yet (the amount asked for) and one key per reported payment, both found
+  by a digest of the order number. A restart forgets nothing and several host instances agree. A host whose store can
+  expire values removes an abandoned start after 30 days; a host without that capability keeps it until the order is
+  started again or confirmed. Reported payments are never removed, so they count against the store's key quota. A
+  validly signed callback for an order with no record (started before this version, or expired) is accepted on the
+  checksum and the ledger.
 - **Limits.** The order number is limited to 64 characters, the description to 255, the validity to 30 days; none is a
   documented Telcell limit.
-- **Callback delivery.** A payment plugin's callbacks are only served once the host serves the `endpoints` capability
-  for payment plugins.
-- **minHostVersion.** Left out of the manifest: no released host version carries the host range check yet.
+- **Not available from the public documents.** No invoice status call, refund or cancel call, and no payer phone field
+  (`buyer`) is known, so none is used. If Telcell documents them, the status can report `Declined` when an invoice
+  expires and the refund can be supported.
 
 ## Install
 
@@ -102,8 +111,8 @@ dotnet test Innovayse.Hostpanel.Plugins.Telcell.sln -c Release
 ```
 
 The tests cover the checksum and security code golden vectors, base64, amount conversion, the form, the callback
-processor (valid, bad checksum, wrong sum, unknown order, duplicate, missing fields, currency), the ledger, the order
-book, the layer rules, the manifest (settings, locales, entry point, changelog) and the marketplace listing. They use no
+processor (valid, bad checksum, wrong sum, unknown order, duplicate, missing fields, currency), the form post session,
+restart and second instance status, the ledger, the order book, the layer rules, the manifest (settings, locales, entry point, changelog) and the marketplace listing. They use no
 network and no Telcell credentials.
 
 Documentation of private and internal members, like the rest of `rules/documentation.md`, is enforced by review and by
@@ -114,9 +123,9 @@ Layout:
 
 ```
 src/Innovayse.Hostpanel.Plugins.Telcell/
-  Domain/            amount, checksum, security code, base64, invoice URL, language codes, form fields and body, redirect form, records, enums
+  Domain/            amount, checksum, security code, base64, invoice URL, language codes, form fields and body, order and paid records, enums
   Application/       TelcellPaymentGateway (the entry point), TelcellCallbackProcessor, Interfaces/ (ITelcellOrderBook, ITelcellPaidLedger)
-  Infrastructure/    Storage/ (TelcellOrderBook in memory, TelcellPaidLedger over the plugin data store), Configuration/TelcellConfigKeys
+  Infrastructure/    Storage/ (TelcellOrderBook and TelcellPaidLedger over the plugin data store, TelcellStoreKeys, TelcellStoreCodec), Configuration/TelcellConfigKeys
   plugin.json        the manifest shipped in the package
   assets/icon.png    the plugin icon named by "icon" in plugin.json (the official Telcell app icon from telcell.am, a 192 by 192 PNG)
 screenshots/telcell-cover.webp   the marketplace cover with the official Telcell wordmark (WebP, 1600 by 1000, at most 2 MiB), shipped in the package

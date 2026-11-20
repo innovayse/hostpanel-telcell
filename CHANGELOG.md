@@ -4,6 +4,25 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-20
+
+### Added
+
+- The test `Manifest_DeclaresNoExternalOrigins` pins that the manifest holds no `externalOrigins`. The SDK documents them as the origins a plugin's own pages may load or link to, and the host renders the invoice form of a form post session itself, so the manifest needs no entry for the form, the same as the Idram plugin.
+- `PluginLocalesTests`: every text key of a setting exists in English, Russian and Armenian, and no locale holds a key nothing uses.
+
+### Changed
+
+- The invoice form is posted (issue 13). `CreatePaymentAsync` returns a form post session (`PaymentSession` with a `PaymentFormPost`), where it returned a GET address with the fields in a query string. The plugin now needs a host that serves form post sessions, so `minHostVersion` is 0.5.0.
+- The plugin takes the host's data store in its constructor and keeps all state there. The amount asked for is recorded in the store when a payment starts (and removed when Telcell reports the payment, or after 30 days on a host whose store can expire values), so the amount check of the callback runs on every instance of the host and after every restart. `GetStatusAsync` reads the paid record from the store, so a paid order no longer stays `Pending` after a restart or on a second instance.
+- `BuildRedirectForm` is now the internal `BuildFormPost` and returns the SDK's `PaymentFormPost`. `HandleCallbackAsync` no longer takes a store.
+- Starting an order that is already paid is refused.
+- The README no longer says the SDK cannot post a form, and the manifest changelog text no longer mentions SDK 3.4.0.
+
+### Removed
+
+- The static in-memory order book (`SharedBook`, the old `TelcellOrderBook`), `TelcellOrderState`, and `TelcellRedirectForm` with `ToQueryUrl`: nothing uses them any more.
+
 ## [0.1.2] - 2026-11-12
 
 ### Changed

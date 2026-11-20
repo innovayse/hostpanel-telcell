@@ -1,9 +1,6 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.Telcell.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Telcell.Domain;
-using Hostpanel.Sdk.Plugins.Store;
 
 namespace Innovayse.Hostpanel.Plugins.Telcell.Infrastructure.Storage;
 
@@ -20,14 +17,11 @@ namespace Innovayse.Hostpanel.Plugins.Telcell.Infrastructure.Storage;
 /// </remarks>
 internal sealed class TelcellPaidLedger : ITelcellPaidLedger
 {
-    /// <summary>The prefix of every key the ledger writes; the rest is a digest of the order number.</summary>
-    private const string KeyPrefix = "telcell:paid:";
-
-    /// <summary>The host's store for the call the ledger is bound to.</summary>
+    /// <summary>The host's plugin data store.</summary>
     private readonly IPluginStore _store;
 
     /// <summary>Initializes the ledger.</summary>
-    /// <param name="store">The call's data store.</param>
+    /// <param name="store">The plugin's data store.</param>
     /// <exception cref="ArgumentNullException"><paramref name="store"/> is <see langword="null"/>.</exception>
     public TelcellPaidLedger(IPluginStore store)
     {
@@ -38,22 +32,21 @@ internal sealed class TelcellPaidLedger : ITelcellPaidLedger
     /// <inheritdoc/>
     public async Task<TelcellPaidRecord?> FindAsync(string orderNumber, CancellationToken ct)
     {
-        var stored = await _store.GetAsync(KeyFor(orderNumber), ct);
-        return stored is null ? null : Read(stored);
+        var stored = await _store.GetAsync(TelcellStoreKeys.Paid(orderNumber), ct);
+        return stored is null ? null : TelcellStoreCodec.Read<TelcellPaidRecord>(stored);
     }
 
     /// <inheritdoc/>
     public async Task<bool> TryRecordPaidAsync(string orderNumber, long amountMinor, CancellationToken ct)
     {
-        var key = KeyFor(orderNumber);
+        var key = TelcellStoreKeys.Paid(orderNumber);
         var record = new TelcellPaidRecord(orderNumber, amountMinor);
-        if (await TryClaimAsync(key, JsonSerializer.Serialize(record), ct))
+        if (await TryClaimAsync(key, TelcellStoreCodec.Write(record), ct))
         {
             return true;
         }
 
-        var stored = await _store.GetAsync(key, ct);
-        var existing = stored is null ? null : Read(stored);
+        var existing = await FindAsync(orderNumber, ct);
         return existing is not null && existing.AmountMinor == amountMinor;
     }
 
@@ -81,32 +74,5 @@ internal sealed class TelcellPaidLedger : ITelcellPaidLedger
 
         await _store.SetAsync(key, value, ct);
         return true;
-    }
-
-    /// <summary>
-    /// Builds the store key of an order. The order number is arbitrary text and a key allows only letters, digits and a
-    /// few marks, so the key carries a digest of it instead of the number itself.
-    /// </summary>
-    /// <param name="orderNumber">The order number.</param>
-    /// <returns>The key, always within the store's 200 character limit.</returns>
-    private static string KeyFor(string orderNumber)
-    {
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(orderNumber));
-        return KeyPrefix + Convert.ToHexString(digest);
-    }
-
-    /// <summary>Reads a stored record.</summary>
-    /// <param name="stored">The stored text.</param>
-    /// <returns>The record, or <see langword="null"/> when the text is not a record this plugin wrote.</returns>
-    private static TelcellPaidRecord? Read(string stored)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<TelcellPaidRecord>(stored);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 }

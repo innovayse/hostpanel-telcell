@@ -1,14 +1,10 @@
-using Innovayse.Hostpanel.Plugins.Telcell.Domain.Enums;
-
 namespace Innovayse.Hostpanel.Plugins.Telcell.Domain;
 
-/// <summary>What the plugin remembers about one payment it started. Nothing in it identifies the payer.</summary>
-/// <param name="OrderNumber">The merchant order number sent base64 encoded as <c>issuer_id</c>; the key of the record.</param>
+/// <summary>
+/// What the plugin keeps in the host's data store about a payment it started and Telcell has not confirmed yet: the
+/// amount the payer was asked to pay, which the callback is compared with. Once Telcell confirms the payment the record
+/// is replaced by a <see cref="TelcellPaidRecord"/>. Nothing in it identifies the payer.
+/// </summary>
+/// <param name="OrderNumber">The merchant order number sent base64 encoded as <c>issuer_id</c>.</param>
 /// <param name="AmountMinor">The amount the payer was asked to pay, in minor units.</param>
-/// <param name="State">Whether Telcell has confirmed the payment.</param>
-/// <param name="CreatedAt">When the payment was started.</param>
-internal sealed record TelcellOrderRecord(
-    string OrderNumber,
-    long AmountMinor,
-    TelcellOrderState State,
-    DateTimeOffset CreatedAt);
+internal sealed record TelcellOrderRecord(string OrderNumber, long AmountMinor);

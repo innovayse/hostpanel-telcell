@@ -1,8 +1,6 @@
 using Innovayse.Hostpanel.Plugins.Telcell.Application;
 using Innovayse.Hostpanel.Plugins.Telcell.Domain;
-using Innovayse.Hostpanel.Plugins.Telcell.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Telcell.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.Telcell.Infrastructure.Storage;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Store;
@@ -59,20 +57,13 @@ internal static class TelcellTestData
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
-    /// <summary>Builds a gateway over a private order book, so tests never share state.</summary>
-    /// <param name="book">The book the gateway uses.</param>
+    /// <summary>Builds a gateway over a data store; two gateways handed one store behave like two host instances over one database.</summary>
+    /// <param name="store">The store the gateway uses; a fresh private one when <see langword="null"/>, so tests never share state.</param>
     /// <param name="overrides">Settings that replace or add to the defaults.</param>
     /// <returns>The gateway.</returns>
-    public static TelcellPaymentGateway Gateway(TelcellOrderBook book, Dictionary<string, string?>? overrides = null)
+    public static TelcellPaymentGateway Gateway(IPluginStore? store = null, Dictionary<string, string?>? overrides = null)
     {
-        return new TelcellPaymentGateway(Config(overrides), NullLogger<TelcellPaymentGateway>.Instance, book);
-    }
-
-    /// <summary>Builds a fresh, empty order book on the system clock.</summary>
-    /// <returns>The book.</returns>
-    public static TelcellOrderBook Book()
-    {
-        return new TelcellOrderBook(TimeProvider.System);
+        return new TelcellPaymentGateway(Config(overrides), NullLogger<TelcellPaymentGateway>.Instance, store ?? new FakePluginStore());
     }
 
     /// <summary>Builds a callback form signed with <see cref="ShopKey"/> the way Telcell signs it.</summary>
@@ -103,15 +94,6 @@ internal static class TelcellTestData
         }
 
         return form;
-    }
-
-    /// <summary>Gets the state of an order the test expects to exist.</summary>
-    /// <param name="book">The book.</param>
-    /// <param name="orderNumber">The order number.</param>
-    /// <returns>The state.</returns>
-    public static TelcellOrderState StateOf(TelcellOrderBook book, string orderNumber)
-    {
-        return book.Find(orderNumber)!.State;
     }
 
     /// <summary>Encodes fields the way Telcell posts them, as an <c>application/x-www-form-urlencoded</c> body.</summary>

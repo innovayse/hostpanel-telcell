@@ -9,24 +9,16 @@ namespace Innovayse.Hostpanel.Plugins.Telcell.Tests.Application;
 /// <summary>Tests for <see cref="TelcellCallbackProcessor"/>: the checksum-verified payment callback.</summary>
 public class TelcellCallbackProcessorTests
 {
-    /// <summary>Builds a processor over a book that already holds the standard unpaid order and a fresh store.</summary>
-    /// <param name="book">Receives the book so the test can inspect it.</param>
-    /// <param name="store">Receives the store the ledger writes to.</param>
+    /// <summary>Builds a processor over a store that already holds the standard unpaid order.</summary>
+    /// <param name="store">The store the book and the ledger write to; a fresh one when <see langword="null"/>.</param>
     /// <returns>The processor.</returns>
-    private static TelcellCallbackProcessor Create(out TelcellOrderBook book, out FakePluginStore store)
+    private static async Task<TelcellCallbackProcessor> CreateAsync(FakePluginStore? store = null)
     {
-        book = TelcellTestData.Book();
-        book.Register(TelcellTestData.OrderNumber, TelcellTestData.AmountMinor);
-        store = new FakePluginStore();
+        store ??= new FakePluginStore();
+        var book = new TelcellOrderBook(store);
+        await book.RegisterAsync(TelcellTestData.OrderNumber, TelcellTestData.AmountMinor, CancellationToken.None);
         return new TelcellCallbackProcessor(
             book, new TelcellPaidLedger(store), TelcellTestData.ShopId, TelcellTestData.ShopKey);
-    }
-
-    /// <summary>Builds a processor over the standard unpaid order when the test needs neither the book nor the store.</summary>
-    /// <returns>The processor.</returns>
-    private static TelcellCallbackProcessor Create()
-    {
-        return Create(out _, out _);
     }
 
     /// <summary>Runs one callback to completion.</summary>
@@ -43,14 +35,15 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_AcceptsAValidChecksumAndRecordsThePayment()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, TelcellTestData.CallbackForm());
 
         Assert.Equal(TelcellCallbackVerdict.PaymentConfirmed, result.Verdict);
         Assert.Equal("OK", result.ResponseBody);
         Assert.Single(store.Values);
-        Assert.Equal(TelcellOrderState.Paid, TelcellTestData.StateOf(book, TelcellTestData.OrderNumber));
+        Assert.Null(await new TelcellOrderBook(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>A callback carrying <c>info</c> is verified with it in the checksum and accepted.</summary>
@@ -58,7 +51,7 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_AcceptsAValidChecksumThatCoversInfo()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
 
         var result = await Run(processor, TelcellTestData.CallbackForm(info: "extra"));
 
@@ -70,12 +63,13 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_RefusesARemovedInfo()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         var form = TelcellTestData.CallbackForm(info: "extra");
         form.Remove(TelcellFormFields.Info);
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, (await Run(processor, form)).Verdict);
-        Assert.Empty(store.Values);
+        Assert.Null(await new TelcellPaidLedger(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>The store holds the order number and amount, and never the payer's wallet or the shop key.</summary>
@@ -83,7 +77,8 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_StoresNoPayerAndNoKey()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         await Run(processor, TelcellTestData.CallbackForm());
 
@@ -98,14 +93,15 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_RefusesABadChecksum()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, TelcellTestData.CallbackForm(shopKey: "attacker-guess"));
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, result.Verdict);
         Assert.NotEqual("OK", result.ResponseBody);
-        Assert.Equal(TelcellOrderState.Registered, TelcellTestData.StateOf(book, TelcellTestData.OrderNumber));
-        Assert.Empty(store.Values);
+        Assert.Null(await new TelcellPaidLedger(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
+        Assert.NotNull(await new TelcellOrderBook(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>Changing the sum after signing breaks the checksum and the callback is refused.</summary>
@@ -113,12 +109,13 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_RefusesATamperedSum()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         var form = TelcellTestData.CallbackForm();
         form[TelcellFormFields.Sum] = "1.00";
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, (await Run(processor, form)).Verdict);
-        Assert.Empty(store.Values);
+        Assert.Null(await new TelcellPaidLedger(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>A validly signed callback for a different sum than the order asked is still refused.</summary>
@@ -126,30 +123,31 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_RefusesAValidlySignedWrongSum()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, TelcellTestData.CallbackForm(sum: "1.00"));
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, result.Verdict);
-        Assert.Equal(TelcellOrderState.Registered, TelcellTestData.StateOf(book, TelcellTestData.OrderNumber));
-        Assert.Empty(store.Values);
+        Assert.Null(await new TelcellPaidLedger(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
+        Assert.NotNull(await new TelcellOrderBook(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>
-    /// A validly signed callback for an order this instance never started is accepted and recorded, because another
-    /// instance, or this one before a restart, may have started it; the checksum is what makes it Telcell's word.
+    /// A validly signed callback for an order the plugin holds no record of is accepted and recorded, because the
+    /// record may have expired; the checksum is what makes it Telcell's word.
     /// </summary>
     /// <returns>A task that completes when the record has been checked.</returns>
     [Fact]
     public async Task Callback_RecordsAnUnknownOrderOnItsChecksum()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, TelcellTestData.CallbackForm(orderNumber: "STARTED-ELSEWHERE"));
 
         Assert.Equal(TelcellCallbackVerdict.PaymentConfirmed, result.Verdict);
-        Assert.Single(store.Values);
-        Assert.Equal(TelcellOrderState.Paid, TelcellTestData.StateOf(book, "STARTED-ELSEWHERE"));
+        Assert.NotNull(await new TelcellPaidLedger(store).FindAsync("STARTED-ELSEWHERE", CancellationToken.None));
     }
 
     /// <summary>Telcell repeating the same callback is answered OK again and changes nothing.</summary>
@@ -157,7 +155,8 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_IsIdempotentForADuplicate()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         await Run(processor, TelcellTestData.CallbackForm());
         var before = store.Values.Single().Value;
 
@@ -168,17 +167,18 @@ public class TelcellCallbackProcessorTests
     }
 
     /// <summary>
-    /// A signed callback with another sum for an order already recorded is refused, also by an instance that never
-    /// started the order: the ledger, not the memory, decides.
+    /// A signed callback with another sum for an order already recorded is refused, also by an instance whose
+    /// order book is empty: the ledger decides.
     /// </summary>
     /// <returns>A task that completes when the answer has been checked.</returns>
     [Fact]
     public async Task Callback_RefusesAnotherSumForARecordedOrder()
     {
-        var first = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var first = await CreateAsync(store);
         await Run(first, TelcellTestData.CallbackForm());
         var restarted = new TelcellCallbackProcessor(
-            TelcellTestData.Book(), new TelcellPaidLedger(store), TelcellTestData.ShopId, TelcellTestData.ShopKey);
+            new TelcellOrderBook(new FakePluginStore()), new TelcellPaidLedger(store), TelcellTestData.ShopId, TelcellTestData.ShopKey);
 
         var other = await Run(restarted, TelcellTestData.CallbackForm(sum: "2000.00"));
         var retry = await Run(restarted, TelcellTestData.CallbackForm());
@@ -200,7 +200,7 @@ public class TelcellCallbackProcessorTests
     [InlineData(TelcellFormFields.Checksum)]
     public async Task Callback_RefusesAMissingField(string field)
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var form = TelcellTestData.CallbackForm();
         form.Remove(field);
 
@@ -212,13 +212,14 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_RefusesAnotherCurrency()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         var form = TelcellTestData.CallbackForm();
         form[TelcellFormFields.Currency] = "USD";
         form[TelcellFormFields.Checksum] = Resign(form);
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, (await Run(processor, form)).Verdict);
-        Assert.Empty(store.Values);
+        Assert.Null(await new TelcellPaidLedger(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>A signed callback naming the dram by its ISO code is accepted like the sign.</summary>
@@ -226,7 +227,7 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_AcceptsTheIsoCodeOfTheDram()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var form = TelcellTestData.CallbackForm();
         form[TelcellFormFields.Currency] = TelcellFormFields.DramIsoCode;
         form[TelcellFormFields.Checksum] = Resign(form);
@@ -239,13 +240,14 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Callback_RefusesAnIssuerIdThatIsNotBase64()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         var form = TelcellTestData.CallbackForm();
         form[TelcellFormFields.IssuerId] = "not base64!";
         form[TelcellFormFields.Checksum] = Resign(form);
 
         Assert.Equal(TelcellCallbackVerdict.Rejected, (await Run(processor, form)).Verdict);
-        Assert.Empty(store.Values);
+        Assert.Null(await new TelcellPaidLedger(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
     /// <summary>A rejection reason never contains the shop key or the received checksum.</summary>
@@ -253,7 +255,7 @@ public class TelcellCallbackProcessorTests
     [Fact]
     public async Task Rejection_ReasonDoesNotLeakSecrets()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var form = TelcellTestData.CallbackForm(shopKey: "x");
 
         var result = await Run(processor, form);
