@@ -26,7 +26,8 @@ public class TelcellOrderBookTests
         await book.RegisterAsync("A", 100, CancellationToken.None);
 
         var record = await book.FindAsync("A", CancellationToken.None);
-        Assert.Equal("A", record!.BillNo);
+        Assert.NotNull(record);
+        Assert.Equal("A", record.OrderNumber);
         Assert.Equal(100, record.AmountMinor);
     }
 

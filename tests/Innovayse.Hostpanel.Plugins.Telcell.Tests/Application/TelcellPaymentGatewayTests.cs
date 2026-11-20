@@ -89,7 +89,7 @@ public class TelcellPaymentGatewayTests
         var gateway = TelcellTestData.Gateway(
             overrides: new Dictionary<string, string?> { [TelcellConfigKeys.TestMode] = value });
 
-        Assert.Equal(expected, gateway.BuildFormPost(Instruction()).ActionUrl);
+        Assert.Equal(expected, gateway.BuildFormPost(Instruction()).Action);
     }
 
     /// <summary>A configured validity is sent and signed.</summary>
@@ -310,9 +310,10 @@ public class TelcellPaymentGatewayTests
     [Fact]
     public async Task HandleCallback_RefusesEverythingWhenTheShopKeyIsMissing()
     {
+        var store = new FakePluginStore();
+        await TelcellTestData.Gateway(store).CreatePaymentAsync(Instruction(), CancellationToken.None);
         var gateway = TelcellTestData.Gateway(
-            overrides: new Dictionary<string, string?> { [TelcellConfigKeys.ShopKey] = null });
-        await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+            store, new Dictionary<string, string?> { [TelcellConfigKeys.ShopKey] = null });
 
         var result = await gateway.HandleCallbackAsync(TelcellTestData.CallbackForm(), CancellationToken.None);
 
