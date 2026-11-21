@@ -4,6 +4,20 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-21
+
+A minor release. It uses `IPluginHostPaymentApi` of `Hostpanel.Sdk` 3.11.0, which a host offers from 0.8.0, so `minHostVersion` stays 0.8.0 and the manifest needs no new capability.
+
+### Added
+
+- After a callback has recorded a payment for the first time, the plugin asks the host to read that order now (`RequestOrderReadAsync`), so the order is settled when Telcell reports it instead of at the next poll of the host. Telcell has no status call, so the callback is the only moment the host can learn of a payment early. The plugin settles nothing itself: the host reads the status and decides.
+- The request is made only when the host offers it, only for the first recording of an order (a repeated callback and a refused one make no request), and a host that fails the request is logged as a warning and never changes the `OK` answer Telcell waits for.
+- `TelcellCallbackResult.OrderNumber` carries the order number of a first recording, and the ledger tells a first recording from a repeat (`TelcellRecordOutcome`).
+
+### Changed
+
+- `ITelcellPaidLedger.TryRecordPaidAsync` is now `RecordPaidAsync` and answers a `TelcellRecordOutcome` (`Recorded`, `AlreadyRecorded` or `Refused`) instead of a boolean.
+
 ## [0.3.0] - 2026-11-21
 
 A minor release. `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0, because the plugin uses `PluginMoney` and no longer overrides the old `RefundAsync` overload, whose default body exists only from SDK 3.11.0. The SDK moves from 3.7.0 to 3.11.0.

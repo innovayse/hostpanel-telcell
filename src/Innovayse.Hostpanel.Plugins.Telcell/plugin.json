@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "telcell",
   "name": "Telcell Wallet",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Innovayse",
   "description": "Accept payments from Telcell Wallet through the Telcell invoice form.",
   "type": "Payment",
@@ -35,7 +35,7 @@
   },
   "showInIntegrations": true,
   "integrationsCategory": "Payment Gateways",
-  "changelog": "Posts the invoice form to Telcell (a form post session, needs Hostpanel 0.5.0 or later) and keeps the amount asked for and the paid state in the host data store, so a restart or a second instance agrees. Refunds are not supported. Not yet verified against Telcell's official merchant specification.",
+  "changelog": "Posts the invoice form to Telcell (a form post session, needs Hostpanel 0.5.0 or later) and keeps the amount asked for and the paid state in the host data store, so a restart or a second instance agrees. When Telcell reports a payment for the first time, it asks the host to read the order now. Refunds are not supported. Not yet verified against Telcell's official merchant specification.",
   "settings": [
     {
       "key": "SHOP_ID",

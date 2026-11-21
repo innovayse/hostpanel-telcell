@@ -107,13 +107,18 @@ internal sealed class TelcellCallbackProcessor
             return TelcellCallbackResult.Reject("callback sum differs from the order");
         }
 
-        if (!await _ledger.TryRecordPaidAsync(orderNumber, amountMinor, ct))
+        var outcome = await _ledger.RecordPaidAsync(orderNumber, amountMinor, ct);
+        if (outcome == TelcellRecordOutcome.Refused)
         {
             return TelcellCallbackResult.Reject("callback does not match the payment already recorded");
         }
 
         await _orders.ForgetAsync(orderNumber, ct);
-        return TelcellCallbackResult.Accept(TelcellCallbackVerdict.PaymentConfirmed);
+
+        // Only the call that wrote the payment names the order, so the host is asked to read it once, not per repeat.
+        return TelcellCallbackResult.Accept(
+            TelcellCallbackVerdict.PaymentConfirmed,
+            outcome == TelcellRecordOutcome.Recorded ? orderNumber : null);
     }
 
     /// <summary>Reads a field, treating a missing or blank value as absent.</summary>

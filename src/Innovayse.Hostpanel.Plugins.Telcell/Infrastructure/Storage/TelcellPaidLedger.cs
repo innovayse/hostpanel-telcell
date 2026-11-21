@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.Telcell.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Telcell.Domain;
+using Innovayse.Hostpanel.Plugins.Telcell.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Telcell.Infrastructure.Storage;
 
@@ -37,17 +38,19 @@ internal sealed class TelcellPaidLedger : ITelcellPaidLedger
     }
 
     /// <inheritdoc/>
-    public async Task<bool> TryRecordPaidAsync(string orderNumber, long amountMinor, CancellationToken ct)
+    public async Task<TelcellRecordOutcome> RecordPaidAsync(string orderNumber, long amountMinor, CancellationToken ct)
     {
         var key = TelcellStoreKeys.Paid(orderNumber);
         var record = new TelcellPaidRecord(orderNumber, amountMinor);
         if (await TryClaimAsync(key, TelcellStoreCodec.Write(record), ct))
         {
-            return true;
+            return TelcellRecordOutcome.Recorded;
         }
 
         var existing = await FindAsync(orderNumber, ct);
-        return existing is not null && existing.AmountMinor == amountMinor;
+        return existing is not null && existing.AmountMinor == amountMinor
+            ? TelcellRecordOutcome.AlreadyRecorded
+            : TelcellRecordOutcome.Refused;
     }
 
     /// <summary>

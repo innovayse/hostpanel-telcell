@@ -33,7 +33,10 @@ Proprietary, all rights reserved by Innovayse. See `LICENSE`.
    checksum and compares it in constant time, requires the dram, decodes `issuer_id`, compares `sum` with the amount
    asked for when the plugin started the order (read from the store, so every instance and every restart
    compares it), records the payment in the host's plugin data store, drops the record of the amount asked and answers
-   plain text `OK`. A repeated callback with the same sum is answered `OK` again; another sum for a recorded order is
+   plain text `OK`. When this callback is the first to record the payment and the host offers
+   `IPluginHostPaymentApi`, the plugin also asks the host to read the order now (`RequestOrderReadAsync`); the host reads
+   the status itself and decides, nothing is settled from the callback, and a host that fails the request changes
+   nothing in the answer. A repeated callback with the same sum is answered `OK` again; another sum for a recorded order is
    refused.
 3. **Status.** `GetStatusAsync` reads the paid record from the same store, so every instance and every restart agrees. It
    reports `Paid` (amount and currency `051`, no transaction id, because the callback carries none) after a verified
@@ -90,6 +93,10 @@ To confirm against Telcell's official merchant specification and test environmen
   checksum and the ledger.
 - **Limits.** The order number is limited to 64 characters, the description to 255, the validity to 30 days; none is a
   documented Telcell limit.
+- **Payer phone as `buyer` (not built).** The SDK can pass the payer's phone number on the payment instruction, and the
+  invoice form could carry it as `buyer`. It is not built because it is unconfirmed whether the invoice form accepts
+  `buyer`, in which number format, and whether `security_code` must cover it. Build it only after Telcell's
+  specification confirms all three.
 - **Not available from the public documents.** No invoice status call, refund or cancel call, and no payer phone field
   (`buyer`) is known, so none is used. If Telcell documents them, the status can report `Declined` when an invoice
   expires and the refund can be supported.

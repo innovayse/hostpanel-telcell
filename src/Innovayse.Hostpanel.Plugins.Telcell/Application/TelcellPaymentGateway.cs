@@ -8,6 +8,7 @@ using Innovayse.Hostpanel.Plugins.Telcell.Infrastructure.Storage;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Host;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
 using Microsoft.Extensions.Configuration;
@@ -155,7 +156,43 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
 
         var form = TelcellFormBody.Parse(call.Body.Span);
         var result = await HandleCallbackAsync(form, ct);
+        if (result.OrderNumber is not null)
+        {
+            await RequestOrderReadAsync(call.Host, result.OrderNumber, ct);
+        }
+
         return PluginReply.Raw(200, Encoding.UTF8.GetBytes(result.ResponseBody), "text/plain; charset=utf-8");
+    }
+
+    /// <summary>
+    /// Tells the host that a payment was just recorded for an order, when the host can take the hint, so the host reads
+    /// the order now instead of at its next poll. The callback settles nothing: the host reads the status itself and
+    /// decides. A host without the capability is not asked, and a failed request is logged and never changes the answer
+    /// Telcell waits for, because the payment is already recorded.
+    /// </summary>
+    /// <param name="host">The host facts of the callback call.</param>
+    /// <param name="orderNumber">The order number of the payment recorded by this callback.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the request was made, refused or skipped.</returns>
+    private async Task RequestOrderReadAsync(IPluginHostApi host, string orderNumber, CancellationToken ct)
+    {
+        if (host is not IPluginHostPaymentApi paymentHost)
+        {
+            return;
+        }
+
+        try
+        {
+            await paymentHost.RequestOrderReadAsync(orderNumber, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Only the exception type is logged: the host's message is not ours to repeat.
+            _logger.LogWarning(
+                "Telcell order {OrderNumber} is recorded, but the host could not be asked to read it: {Error}.",
+                orderNumber,
+                exception.GetType().Name);
+        }
     }
 
     /// <summary>Verifies and decides Telcell's callback over already decoded form fields.</summary>
