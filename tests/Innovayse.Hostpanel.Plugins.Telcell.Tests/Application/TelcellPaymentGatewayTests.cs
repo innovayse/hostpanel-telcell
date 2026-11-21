@@ -389,8 +389,6 @@ public class TelcellPaymentGatewayTests
         IPaymentPlugin gateway = TelcellTestData.Gateway();
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => gateway.RefundAsync(TelcellTestData.OrderNumber, 100, CancellationToken.None));
-        await Assert.ThrowsAsync<NotSupportedException>(
             () => gateway.RefundAsync(new RefundInstruction(TelcellTestData.OrderNumber, 100, "refund-1", AlreadyRefundedMinor: 0), CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentNullException>(() => gateway.RefundAsync(null!, CancellationToken.None));
     }

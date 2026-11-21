@@ -4,6 +4,16 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-21
+
+A minor release. `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0, because the plugin uses `PluginMoney` and no longer overrides the old `RefundAsync` overload, whose default body exists only from SDK 3.11.0. The SDK moves from 3.7.0 to 3.11.0.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.11.0.
+- The `price` and `sum` texts are written and read with `PluginMoney` of the SDK, using the decimals of the dram, instead of a fixed factor of 100 and a two decimal format. The plugin keeps only the rule that a Telcell amount is positive. A `sum` such as `10.` or `.5`, which Telcell does not send, is now refused as not a plain decimal amount.
+- The old `RefundAsync(string, long, CancellationToken)` override is removed. The refusal, with its pointer to the Telcell merchant cabinet, now sits on `RefundAsync(RefundInstruction, CancellationToken)`, the overload the host calls.
+
 ## [0.2.0] - 2026-11-20
 
 ### Added

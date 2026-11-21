@@ -64,17 +64,18 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin answers a form post session, which a host serves from release 0.5.0, so the manifest asks for at least
-    /// that host: an older host would send the payer to the form address with a plain GET and no fields.
+    /// The plugin answers a form post session and uses SDK members that a host ships from release 0.8.0, so the manifest asks
+    /// for at least that host: an older host would send the payer to the form address with a plain GET and no fields, and
+    /// would not load the plugin type at all.
     /// </summary>
     [Fact]
-    public void Manifest_RequiresAHostThatServesFormPosts()
+    public void Manifest_RequiresAHostThatShipsTheSdk()
     {
         using var document = Load();
 
         var minimum = Version.Parse(document.RootElement.GetProperty("minHostVersion").GetString()!);
 
-        Assert.True(minimum >= new Version(0, 5, 0), "A form post session needs a host that serves it.");
+        Assert.True(minimum >= new Version(0, 8, 0), "The plugin needs the first host that ships SDK 3.11.0.");
     }
 
     /// <summary>
