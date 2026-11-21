@@ -1,4 +1,5 @@
 using Innovayse.Hostpanel.Plugins.Telcell.Domain;
+using Innovayse.Hostpanel.Plugins.Telcell.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Telcell.Application.Interfaces;
 
@@ -23,8 +24,9 @@ internal interface ITelcellPaidLedger
     /// <param name="amountMinor">The amount Telcell reports, in minor units.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <see langword="true"/> when the order is now recorded as paid with exactly this amount; <see langword="false"/>
-    /// when it was already recorded with another amount.
+    /// <see cref="TelcellRecordOutcome.Recorded"/> when this call wrote the payment,
+    /// <see cref="TelcellRecordOutcome.AlreadyRecorded"/> when it was already recorded with exactly this amount, and
+    /// <see cref="TelcellRecordOutcome.Refused"/> when it was already recorded with another amount.
     /// </returns>
-    Task<bool> TryRecordPaidAsync(string orderNumber, long amountMinor, CancellationToken ct);
+    Task<TelcellRecordOutcome> RecordPaidAsync(string orderNumber, long amountMinor, CancellationToken ct);
 }

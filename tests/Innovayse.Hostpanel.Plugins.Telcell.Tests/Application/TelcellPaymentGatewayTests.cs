@@ -411,6 +411,93 @@ public class TelcellPaymentGatewayTests
         Assert.Single(store.Values);
     }
 
+    /// <summary>
+    /// After a first confirmed callback the plugin asks a capable host to read the order once, and still answers OK. The
+    /// plugin settles nothing itself: the only thing it tells the host is the order number.
+    /// </summary>
+    /// <returns>A task that completes when the request has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_AsksTheHostToReadTheOrderAfterAFirstConfirmation()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = TelcellTestData.Gateway(store);
+        var call = TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(), store, host: host);
+
+        var reply = await gateway.HandleAsync(call, CancellationToken.None);
+
+        Assert.Equal("OK", System.Text.Encoding.UTF8.GetString(reply.RawBody.Span));
+        Assert.Equal(new[] { TelcellTestData.OrderNumber }, host.Requested);
+    }
+
+    /// <summary>A repeated callback is answered OK again without asking the host a second time.</summary>
+    /// <returns>A task that completes when the requests have been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_DoesNotAskTheHostAgainForARepeatedCallback()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = TelcellTestData.Gateway(store);
+        var call = TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(), store, host: host);
+        await gateway.HandleAsync(call, CancellationToken.None);
+
+        var repeat = await gateway.HandleAsync(call, CancellationToken.None);
+
+        Assert.Equal("OK", System.Text.Encoding.UTF8.GetString(repeat.RawBody.Span));
+        Assert.Single(host.Requested);
+    }
+
+    /// <summary>A refused callback never asks the host to read anything.</summary>
+    /// <returns>A task that completes when the requests have been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_DoesNotAskTheHostForARefusedCallback()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = TelcellTestData.Gateway(store);
+        var call = TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(shopKey: "wrong"), store, host: host);
+
+        await gateway.HandleAsync(call, CancellationToken.None);
+
+        Assert.Empty(host.Requested);
+    }
+
+    /// <summary>A host without the payment capability (the plain host API) leaves answer and record as before.</summary>
+    /// <returns>A task that completes when the reply has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_WorksWithAHostThatLacksThePaymentCapability()
+    {
+        var store = new FakePluginStore();
+        var gateway = TelcellTestData.Gateway(store);
+
+        var reply = await gateway.HandleAsync(
+            TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(), store, host: new UnusedHostApi()),
+            CancellationToken.None);
+
+        Assert.Equal("OK", System.Text.Encoding.UTF8.GetString(reply.RawBody.Span));
+        Assert.Single(store.Values);
+    }
+
+    /// <summary>A host that throws on the request leaves the OK answer and the recorded payment unchanged.</summary>
+    /// <returns>A task that completes when the reply has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_AnswersOkWhenTheHostFailsTheRequest()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi { Failure = new InvalidOperationException("host down") };
+        var gateway = TelcellTestData.Gateway(store);
+        await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        var reply = await gateway.HandleAsync(
+            TelcellTestData.CallbackCall(TelcellTestData.CallbackForm(), store, host: host), CancellationToken.None);
+
+        Assert.Equal(PluginReplyKind.Raw, reply.Kind);
+        Assert.Equal("OK", System.Text.Encoding.UTF8.GetString(reply.RawBody.Span));
+        Assert.Single(host.Requested);
+        var status = await gateway.GetStatusAsync(TelcellTestData.OrderNumber, CancellationToken.None);
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+    }
+
     /// <summary>The dram sign survives the form encoding of the body, so the checksum still matches after parsing.</summary>
     /// <returns>A task that completes when the reply has been checked.</returns>
     [Fact]

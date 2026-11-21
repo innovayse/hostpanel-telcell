@@ -46,6 +46,44 @@ public class TelcellCallbackProcessorTests
         Assert.Null(await new TelcellOrderBook(store).FindAsync(TelcellTestData.OrderNumber, CancellationToken.None));
     }
 
+    /// <summary>The first confirmation of an order names it, so the host can be asked to read it.</summary>
+    /// <returns>A task that completes when the result has been checked.</returns>
+    [Fact]
+    public async Task Callback_NamesTheOrderOnTheFirstConfirmation()
+    {
+        var processor = await CreateAsync();
+
+        var result = await Run(processor, TelcellTestData.CallbackForm());
+
+        Assert.Equal(TelcellTestData.OrderNumber, result.OrderNumber);
+    }
+
+    /// <summary>A repeated callback is still confirmed but names no order, because nothing new was recorded.</summary>
+    /// <returns>A task that completes when the result has been checked.</returns>
+    [Fact]
+    public async Task Callback_NamesNoOrderOnARepeat()
+    {
+        var processor = await CreateAsync();
+        await Run(processor, TelcellTestData.CallbackForm());
+
+        var repeat = await Run(processor, TelcellTestData.CallbackForm());
+
+        Assert.Equal(TelcellCallbackVerdict.PaymentConfirmed, repeat.Verdict);
+        Assert.Null(repeat.OrderNumber);
+    }
+
+    /// <summary>A refused callback names no order.</summary>
+    /// <returns>A task that completes when the result has been checked.</returns>
+    [Fact]
+    public async Task Callback_NamesNoOrderWhenRefused()
+    {
+        var processor = await CreateAsync();
+
+        var result = await Run(processor, TelcellTestData.CallbackForm(shopKey: "attacker-guess"));
+
+        Assert.Null(result.OrderNumber);
+    }
+
     /// <summary>A callback carrying <c>info</c> is verified with it in the checksum and accepted.</summary>
     /// <returns>A task that completes when the answer has been checked.</returns>
     [Fact]
