@@ -111,7 +111,7 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
             ?? TelcellLanguageCodes.FromWire(GetConfig(TelcellConfigKeys.Language))
             ?? TelcellLanguage.Armenian;
 
-        var price = TelcellAmount.ToWire(instruction.AmountMinor);
+        var price = TelcellAmount.ToWire(instruction.AmountMinor, ArmenianDram);
         var product = TelcellBase64.Encode(CleanDescription(instruction.Description, instruction.OrderNumber));
         var issuerId = TelcellBase64.Encode(instruction.OrderNumber);
         var securityCode = TelcellSecurityCode.Compute(
@@ -220,13 +220,6 @@ public sealed class TelcellPaymentGateway : PaymentGatewayBase, IPaymentPlugin, 
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
-        return RefundAsync(instruction.GatewayOrderId, instruction.AmountMinor, ct);
-    }
-
-    /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always: refunds are not supported.</exception>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
-    {
         throw new NotSupportedException(
             "The Telcell Wallet plugin does not support refunds. Refund the payer through the Telcell merchant cabinet or Telcell support.");
     }

@@ -15,7 +15,7 @@ public class TelcellAmountTests
     [InlineData(123456789L, "1234567.89")]
     public void ToWire_FormatsTwoDecimalsWithDot(long minor, string expected)
     {
-        Assert.Equal(expected, TelcellAmount.ToWire(minor));
+        Assert.Equal(expected, TelcellAmount.ToWire(minor, "051"));
     }
 
     /// <summary>A zero or negative amount cannot be charged.</summary>
@@ -25,7 +25,7 @@ public class TelcellAmountTests
     [InlineData(-5L)]
     public void ToWire_RefusesNonPositiveAmounts(long minor)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => TelcellAmount.ToWire(minor));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TelcellAmount.ToWire(minor, "051"));
     }
 
     /// <summary>Valid amount texts parse back to the exact minor units.</summary>
@@ -38,7 +38,7 @@ public class TelcellAmountTests
     [InlineData("0.01", 1L)]
     public void TryParseMinor_ReadsValidAmounts(string wire, long expected)
     {
-        Assert.True(TelcellAmount.TryParseMinor(wire, out var minor));
+        Assert.True(TelcellAmount.TryParseMinor(wire, "051", out var minor));
         Assert.Equal(expected, minor);
     }
 
@@ -55,7 +55,7 @@ public class TelcellAmountTests
     [InlineData("1.005")]
     public void TryParseMinor_RefusesInvalidAmounts(string? wire)
     {
-        Assert.False(TelcellAmount.TryParseMinor(wire, out var minor));
+        Assert.False(TelcellAmount.TryParseMinor(wire, "051", out var minor));
         Assert.Equal(0, minor);
     }
 
@@ -63,7 +63,26 @@ public class TelcellAmountTests
     [Fact]
     public void ToWire_ThenTryParseMinor_RoundTrips()
     {
-        Assert.True(TelcellAmount.TryParseMinor(TelcellAmount.ToWire(98765L), out var minor));
+        Assert.True(TelcellAmount.TryParseMinor(TelcellAmount.ToWire(98765L, "051"), "051", out var minor));
         Assert.Equal(98765L, minor);
+    }
+
+    /// <summary>The decimals of the text follow the currency: dram has two, yen has none.</summary>
+    /// <param name="currency">The numeric currency code.</param>
+    /// <param name="expected">The expected text for 1500 minor units.</param>
+    [Theory]
+    [InlineData("051", "15.00")]
+    [InlineData("392", "1500")]
+    public void ToWire_FollowsTheDecimalsOfTheCurrency(string currency, string expected)
+    {
+        Assert.Equal(expected, TelcellAmount.ToWire(1500L, currency));
+    }
+
+    /// <summary>Zeros after the last needed decimal carry no value, so the amount still reads exactly.</summary>
+    [Fact]
+    public void TryParseMinor_ExtraZeroDecimals_AreRead()
+    {
+        Assert.True(TelcellAmount.TryParseMinor("1500.000", "051", out var minor));
+        Assert.Equal(150000L, minor);
     }
 }

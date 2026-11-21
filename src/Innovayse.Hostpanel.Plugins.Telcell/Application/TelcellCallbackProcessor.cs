@@ -95,7 +95,7 @@ internal sealed class TelcellCallbackProcessor
             return TelcellCallbackResult.Reject("callback order number is not valid base64 text");
         }
 
-        if (!TelcellAmount.TryParseMinor(sum, out var amountMinor))
+        if (!TelcellAmount.TryParseMinor(sum, TelcellPaymentGateway.ArmenianDram, out var amountMinor))
         {
             return TelcellCallbackResult.Reject("callback sum is not a valid amount");
         }
