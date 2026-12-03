@@ -29,7 +29,17 @@ public class PluginManifestTests
         Assert.Equal(TelcellPaymentGateway.PluginId, root.GetProperty("id").GetString());
         Assert.Equal("Payment", root.GetProperty("type").GetString());
         Assert.Equal("1.0", root.GetProperty("sdkVersion").GetString());
+        Assert.Equal("3.19.0", root.GetProperty("sdkPackageVersion").GetString());
         Assert.False(root.TryGetProperty("fields", out _), "A version 2 manifest uses typed settings, not legacy fields.");
+    }
+
+    /// <summary>The description tells the admin that only Armenian dram invoices can be paid with Telcell.</summary>
+    [Fact]
+    public void Manifest_DescriptionStatesTheDramOnlyCurrency()
+    {
+        using var document = Load();
+
+        Assert.Contains("(AMD)", document.RootElement.GetProperty("description").GetString(), StringComparison.Ordinal);
     }
 
     /// <summary>The entry point names a public class in this assembly that implements the payment contract.</summary>
@@ -64,7 +74,7 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin answers a form post session and uses SDK members that a host ships from release 0.8.0, so the manifest asks
+    /// The plugin answers a form post session and uses SDK members that a host ships from release 0.12.0, so the manifest asks
     /// for at least that host: an older host would send the payer to the form address with a plain GET and no fields, and
     /// would not load the plugin type at all.
     /// </summary>
@@ -75,7 +85,7 @@ public class PluginManifestTests
 
         var minimum = Version.Parse(document.RootElement.GetProperty("minHostVersion").GetString()!);
 
-        Assert.True(minimum >= new Version(0, 8, 0), "The plugin needs the first host that ships SDK 3.11.0.");
+        Assert.True(minimum >= new Version(0, 12, 0), "The plugin needs the first host that ships SDK 3.19.0.");
     }
 
     /// <summary>

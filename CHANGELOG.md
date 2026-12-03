@@ -4,6 +4,12 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [0.5.0]
+
+### Changed
+
+- Built on Hostpanel.Sdk 3.19.0; minHostVersion 0.12.0.
+
 ## [0.4.0] - 2026-11-21
 
 A minor release. It uses `IPluginHostPaymentApi` of `Hostpanel.Sdk` 3.11.0, which a host offers from 0.8.0, so `minHostVersion` stays 0.8.0 and the manifest needs no new capability.
