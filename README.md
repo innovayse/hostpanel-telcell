@@ -10,7 +10,7 @@
 
 A payment gateway plugin that lets a [Hostpanel](https://github.com/innovayse/hostpanel) client pay an invoice from a
 Telcell Wallet, published by Innovayse. It is an external plugin: a class library built against the published
-[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.11.0]`), shipped as a signed ZIP.
+[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.19.0]`), shipped as a signed ZIP.
 The manifest's `sdkVersion` of `1.0` is the plugin contract level the host checks, not the version of the SDK package.
 
 Proprietary, all rights reserved by Innovayse. See `LICENSE`.
@@ -44,7 +44,7 @@ Proprietary, all rights reserved by Innovayse. See `LICENSE`.
    with no recorded payment must not be read as failed.
 4. **Refund.** Not supported: `RefundAsync` throws `NotSupportedException`. Refund through Telcell.
 
-The plugin needs a host that serves form post sessions (Hostpanel 0.8.0 or later, plugin SDK 3.11.0). It declares no
+The plugin needs a host that serves form post sessions (Hostpanel 0.12.0 or later, plugin SDK 3.19.0). It declares no
 `externalOrigins`: the SDK documents them as the origins a plugin's own pages may load or link to, and the host renders
 the form of a form post session itself, needing only an absolute https action.
 
